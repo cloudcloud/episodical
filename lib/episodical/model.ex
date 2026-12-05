@@ -100,6 +100,15 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Enqueues a background job to refresh a single Episodic from its external
+  provider. The job is processed by `Episodical.Workers.EpisodicalUpdate`.
+  """
+  @spec enqueue_episodic_update(binary()) :: {:ok, Que.Job.t()}
+  def enqueue_episodic_update(episodic_id) do
+    Que.add(Episodical.Workers.EpisodicalUpdate, %{"id" => episodic_id})
+  end
+
+  @doc """
   Returns the list of artists.
   """
   @spec list_artists() :: [Artist.t()]

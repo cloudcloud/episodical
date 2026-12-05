@@ -22,6 +22,34 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
     end
   end
 
+  describe "with an unsupported provider" do
+    test "raises a descriptive error instead of crashing opaquely" do
+      provider = provider_fixture(service_type: "otherservice")
+      episodic = episodic_fixture(provider_id: provider.id)
+
+      assert_raise RuntimeError, ~r/Unable to update episodic/, fn ->
+        EpisodicalUpdate.perform(%{"id" => episodic.id})
+      end
+    end
+  end
+
+  describe "when the provider request fails" do
+    test "raises a descriptive error instead of crashing opaquely" do
+      token = token_fixture() |> Repo.preload([:provider])
+      episodic = episodic_fixture(provider_id: token.provider.id)
+
+      RequestStub.set_response(
+        :get,
+        "https://api4.thetvdb.com/v4/series/#{episodic.external_id}/extended?meta=episodes&short=true",
+        {:error, :timeout}
+      )
+
+      assert_raise RuntimeError, ~r/Unable to update episodic/, fn ->
+        EpisodicalUpdate.perform(%{"id" => episodic.id})
+      end
+    end
+  end
+
   defp setup_data(_) do
     token = token_fixture() |> Repo.preload([:provider])
     episodic = episodic_fixture(provider_id: token.provider.id) |> Repo.preload([:provider])
