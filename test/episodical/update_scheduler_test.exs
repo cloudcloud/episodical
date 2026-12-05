@@ -7,6 +7,8 @@ defmodule Episodical.UpdateSchedulerTest do
 
   @moduletag :capture_log
 
+  setup :clear_config
+
   describe "interval_hours/0" do
     test "defaults to 24 hours when no config row exists" do
       assert UpdateScheduler.interval_hours() == 24
@@ -29,5 +31,13 @@ defmodule Episodical.UpdateSchedulerTest do
 
       assert UpdateScheduler.interval_hours() == 24
     end
+  end
+
+  # The test database is seeded with default config rows; these tests start from
+  # a clean slate. The sandbox rolls the deletion back after each test, so the
+  # seeds remain available to subsequent runs.
+  defp clear_config(_) do
+    Episodical.Repo.delete_all(Episodical.Model.Config)
+    :ok
   end
 end

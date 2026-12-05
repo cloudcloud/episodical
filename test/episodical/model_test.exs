@@ -491,6 +491,8 @@ defmodule Episodical.ModelTest do
 
     import Episodical.ModelFixtures
 
+    setup :clear_config
+
     @invalid_attrs %{name: nil, value: nil}
 
     test "list_config/0 lists all config" do
@@ -553,5 +555,13 @@ defmodule Episodical.ModelTest do
 
       %{episodic: episodic, episode: episode, episode_two: episode_two}
     end
+  end
+
+  # The test database is seeded with default config rows; tests that assert on
+  # exact config state start from a clean slate. The sandbox rolls the deletion
+  # back after each test, so the seeds remain available to subsequent runs.
+  defp clear_config(_) do
+    Episodical.Repo.delete_all(Episodical.Model.Config)
+    :ok
   end
 end

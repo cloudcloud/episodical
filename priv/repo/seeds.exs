@@ -1,3 +1,5 @@
+import Ecto.Query
+
 alias Episodical.Repo
 alias Episodical.Model.Config
 
@@ -24,7 +26,12 @@ config = [
   }
 ]
 
+# Idempotent: only insert config rows that are not already present, so running
+# the seeds repeatedly (e.g. as part of the test setup) never creates duplicates.
+existing_names = Repo.all(from(c in Config, select: c.name)) |> MapSet.new()
+
 config
+|> Enum.reject(&MapSet.member?(existing_names, &1[:name]))
 |> Enum.each(fn data ->
   Repo.insert!(%Config{name: data[:name], value: data[:value], is_active: data[:is_active]})
 end)
