@@ -5,6 +5,7 @@ defmodule Episodical.Workers.EpisodicalUpdate do
 
   alias Episodical.Repo
   alias Episodical.Model
+  alias Episodical.Audit
   alias Episodical.External
   alias Episodical.External.Provider.TheTVDB
   alias Episodical.Model.Episodic
@@ -57,6 +58,20 @@ defmodule Episodical.Workers.EpisodicalUpdate do
   @doc false
   def on_failure(arguments, error) do
     Logger.error("Episodical update job failed (#{inspect(arguments)}): #{inspect(error)}")
+    record_failure(arguments, error)
+  end
+
+  defp record_failure(%{"id" => episodic_id}, error) do
+    Audit.create_log(%{
+      action_taken: "update_episodic",
+      entity_id: episodic_id,
+      entity_type: "episodic",
+      was_success: false,
+      debug: inspect(error)
+    })
+  rescue
+    record_error ->
+      Logger.error("Could not record audit log for failed episodic update: #{inspect(record_error)}")
   end
 
   defp query_provider(%{service_type: "thetvdb"} = provider, type, episodic) do

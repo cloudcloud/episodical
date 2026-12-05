@@ -8,6 +8,8 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
   import Episodical.ExternalFixtures
   import Episodical.ModelFixtures
 
+  @moduletag :capture_log
+
   describe "the happy path" do
     setup [:setup_data]
 
@@ -47,6 +49,22 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
       assert_raise RuntimeError, ~r/Unable to update episodic/, fn ->
         EpisodicalUpdate.perform(%{"id" => episodic.id})
       end
+    end
+  end
+
+  describe "on_failure/2" do
+    test "records the failure in the audit log" do
+      episodic = episodic_fixture()
+      error = %RuntimeError{message: "Unable to update episodic #{episodic.id}: :timeout"}
+
+      EpisodicalUpdate.on_failure(%{"id" => episodic.id}, error)
+
+      assert [%Episodical.Audit.Log{} = log] = Episodical.Audit.list_logs()
+      assert log.action_taken == "update_episodic"
+      assert log.entity_id == episodic.id
+      assert log.entity_type == "episodic"
+      assert log.was_success == false
+      assert log.debug =~ ":timeout"
     end
   end
 

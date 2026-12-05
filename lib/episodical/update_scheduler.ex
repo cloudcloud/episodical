@@ -51,15 +51,16 @@ defmodule Episodical.UpdateScheduler do
 
   @doc """
   Enqueues a background update job for every Episodic with auto-check enabled.
+
+  Returns the number of jobs enqueued.
   """
-  @spec enqueue_pending_updates() :: :ok
+  @spec enqueue_pending_updates() :: non_neg_integer()
   def enqueue_pending_updates do
     episodics = Model.list_auto_check_episodics()
 
     Enum.each(episodics, fn episodic -> Model.enqueue_episodic_update(episodic.id) end)
 
-    Logger.info("Episodic auto-update sweep enqueued #{length(episodics)} job(s)")
-    :ok
+    length(episodics)
   end
 
   ## GenServer callbacks
@@ -74,8 +75,20 @@ defmodule Episodical.UpdateScheduler do
 
   @impl true
   def handle_info(:tick, state) do
-    safe_sweep()
-    schedule_tick(interval_hours())
+    hours = interval_hours()
+
+    case safe_sweep() do
+      {:ok, enqueued} ->
+        Logger.info(
+          "Episodic auto-update sweep enqueued #{enqueued} job(s); next sweep in #{hours}h"
+        )
+
+      :error ->
+        # safe_sweep/0 has already logged the failure
+        :ok
+    end
+
+    schedule_tick(hours)
     {:noreply, state}
   end
 
@@ -84,9 +97,11 @@ defmodule Episodical.UpdateScheduler do
   end
 
   defp safe_sweep do
-    enqueue_pending_updates()
+    {:ok, enqueue_pending_updates()}
   rescue
-    error -> Logger.error("Episodic auto-update sweep failed: #{inspect(error)}")
+    error ->
+      Logger.error("Episodic auto-update sweep failed: #{inspect(error)}")
+      :error
   end
 
   defp parse_interval(value) do
