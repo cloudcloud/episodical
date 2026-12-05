@@ -109,6 +109,43 @@ All four environment variables listed above must be set before starting the rele
 
 Episodical supports external metadata integrations for each tracked content type. Integrations are configured from within the UI after the app is running; credentials and settings are stored in the encrypted database.
 
+## Background Updates
+
+Episodics with the **Should auto check** option enabled are refreshed in the
+background from their external provider. The scheduler performs a sweep as soon
+as the app starts, and then every `episodic_auto_update_interval` hours — an
+in-app config row managed from the `/config` page (default: `24`). The interval
+is re-read on every sweep, so changes made in the UI take effect from the next
+sweep without a restart.
+
+Updates are processed one job at a time, so a large library is refreshed gently
+against the provider's API rather than in a burst. Each successful update stamps
+the episodic's *Last checked at* timestamp; failed jobs are logged and recorded
+in the application's audit log, which can be queried from an IEx session:
+
+```elixir
+Episodical.Audit.list_logs()
+```
+
+The episodic show page also offers a manual refresh link, which enqueues the
+same background job on demand.
+
+### Que job persistence
+
+Background jobs are held by [Que](https://hex.pm/packages/que), which keeps
+them in memory by default — queued jobs are lost if the app restarts. This is
+harmless for periodic sweeps (the scheduler simply re-enqueues on the next
+interval), but if you want queued jobs to survive restarts, create the Mnesia
+job database:
+
+```bash
+mix que.setup
+```
+
+For production releases, where Mix is not available, call
+`Que.Persistence.Mnesia.setup!/0` instead. See the Que documentation for
+details.
+
 ## Testing
 
 ```bash
