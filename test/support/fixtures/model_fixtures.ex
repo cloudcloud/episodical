@@ -141,6 +141,7 @@ defmodule Episodical.ModelFixtures do
       :episodic_path_layout -> ":upper_word_title/:upper_word_season/:files"
       :episodic_filename_pattern -> ""
       :episodical_language -> "eng"
+      :episodic_auto_update_interval -> "24"
     end
   end
 end

@@ -28,6 +28,14 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Returns the list of episodics that have the auto-check flag enabled.
+  """
+  @spec list_auto_check_episodics() :: [Episodic.t()]
+  def list_auto_check_episodics do
+    Repo.all(from e in Episodic, where: e.should_auto_check == true)
+  end
+
+  @doc """
   Gets a single episodic.
 
   Raises `Ecto.NoResultsError` if the Episodic does not exist.
@@ -410,6 +418,12 @@ defmodule Episodical.Model do
   """
   @spec get_config_by_name!(String.t()) :: Config.t()
   def get_config_by_name!(name), do: Repo.get_by!(Config, name: name)
+
+  @doc """
+  Retrieve a single Config based on the visible name, or `nil` when absent.
+  """
+  @spec get_config_by_name(String.t()) :: Config.t() | nil
+  def get_config_by_name(name), do: Repo.get_by(Config, name: name)
 
   @doc """
   Update a single Config entry.

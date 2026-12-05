@@ -1,0 +1,106 @@
+defmodule Episodical.UpdateScheduler do
+  @moduledoc """
+  Periodically enqueues background update jobs for every Episodic that has
+  the auto-check flag enabled (`should_auto_check`).
+
+  The interval between sweeps is read from the `episodic_auto_update_interval`
+  config row (a number of hours), falling back to 24 hours when the row is
+  missing or invalid. Because the interval is re-read on every cycle, changes
+  made via the `/config` page take effect from the next sweep onwards without
+  a restart.
+
+  Jobs are processed by `Episodical.Workers.EpisodicalUpdate`, which runs with
+  a concurrency of one; sweeps are therefore naturally throttled against the
+  external provider no matter how many jobs are queued at once.
+  """
+  use GenServer
+  require Logger
+
+  alias Episodical.Model
+  alias Episodical.Model.Config
+
+  @config_key "episodic_auto_update_interval"
+  @default_interval_hours 24
+
+  def start_link(opts \\ []) do
+    GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  end
+
+  @doc """
+  The auto-update interval in hours.
+
+  Read from the `episodic_auto_update_interval` config row; falls back to
+  24 hours when the row is missing, holds an invalid value, or the database
+  cannot be reached.
+  """
+  @spec interval_hours() :: pos_integer()
+  def interval_hours do
+    case Model.get_config_by_name(@config_key) do
+      %Config{value: value} ->
+        case parse_interval(value) do
+          {:ok, hours} -> hours
+          :error -> warn_and_use_default("invalid value #{inspect(value)}")
+        end
+
+      nil ->
+        warn_and_use_default("no config row found")
+    end
+  rescue
+    error -> warn_and_use_default("database unavailable: #{inspect(error)}")
+  end
+
+  @doc """
+  Enqueues a background update job for every Episodic with auto-check enabled.
+  """
+  @spec enqueue_pending_updates() :: :ok
+  def enqueue_pending_updates do
+    episodics = Model.list_auto_check_episodics()
+
+    Enum.each(episodics, fn episodic -> Model.enqueue_episodic_update(episodic.id) end)
+
+    Logger.info("Episodic auto-update sweep enqueued #{length(episodics)} job(s)")
+    :ok
+  end
+
+  ## GenServer callbacks
+
+  @impl true
+  def init(_opts) do
+    # The first sweep runs immediately after boot; later sweeps are scheduled
+    # from the tick handler so the interval is re-read on every cycle.
+    schedule_tick(0)
+    {:ok, nil}
+  end
+
+  @impl true
+  def handle_info(:tick, state) do
+    safe_sweep()
+    schedule_tick(interval_hours())
+    {:noreply, state}
+  end
+
+  defp schedule_tick(hours) do
+    Process.send_after(self(), :tick, hours * 3_600_000)
+  end
+
+  defp safe_sweep do
+    enqueue_pending_updates()
+  rescue
+    error -> Logger.error("Episodic auto-update sweep failed: #{inspect(error)}")
+  end
+
+  defp parse_interval(value) do
+    case Integer.parse(value) do
+      {hours, ""} when hours > 0 -> {:ok, hours}
+      _ -> :error
+    end
+  end
+
+  defp warn_and_use_default(reason) do
+    Logger.warning(
+      "Episodic auto-update interval: #{reason}; using #{@default_interval_hours}h default"
+    )
+
+    @default_interval_hours
+  end
+end

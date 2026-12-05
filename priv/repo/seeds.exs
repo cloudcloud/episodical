@@ -16,6 +16,11 @@ config = [
     name: "episodic_path_layout",
     value: ":upper_word_title/:upper_word_season/:files",
     is_active: true
+  },
+  %{
+    name: "episodic_auto_update_interval",
+    value: "24",
+    is_active: true
   }
 ]
 
