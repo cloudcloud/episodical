@@ -71,7 +71,9 @@ defmodule Episodical.Workers.EpisodicalUpdate do
     })
   rescue
     record_error ->
-      Logger.error("Could not record audit log for failed episodic update: #{inspect(record_error)}")
+      Logger.error(
+        "Could not record audit log for failed episodic update: #{inspect(record_error)}"
+      )
   end
 
   defp query_provider(%{service_type: "thetvdb"} = provider, type, episodic) do
