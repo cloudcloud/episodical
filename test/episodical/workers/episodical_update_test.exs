@@ -8,6 +8,8 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
   import Episodical.ExternalFixtures
   import Episodical.ModelFixtures
 
+  @moduletag :capture_log
+
   describe "the happy path" do
     setup [:setup_data]
 
@@ -19,6 +21,50 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
       assert {:ok, ep, files_found} = EpisodicalUpdate.perform(input)
       assert ep.id == episodic.id
       assert files_found == []
+    end
+  end
+
+  describe "with an unsupported provider" do
+    test "raises a descriptive error instead of crashing opaquely" do
+      provider = provider_fixture(service_type: "otherservice")
+      episodic = episodic_fixture(provider_id: provider.id)
+
+      assert_raise RuntimeError, ~r/Unable to update episodic/, fn ->
+        EpisodicalUpdate.perform(%{"id" => episodic.id})
+      end
+    end
+  end
+
+  describe "when the provider request fails" do
+    test "raises a descriptive error instead of crashing opaquely" do
+      token = token_fixture() |> Repo.preload([:provider])
+      episodic = episodic_fixture(provider_id: token.provider.id)
+
+      RequestStub.set_response(
+        :get,
+        "https://api4.thetvdb.com/v4/series/#{episodic.external_id}/extended?meta=episodes&short=true",
+        {:error, :timeout}
+      )
+
+      assert_raise RuntimeError, ~r/Unable to update episodic/, fn ->
+        EpisodicalUpdate.perform(%{"id" => episodic.id})
+      end
+    end
+  end
+
+  describe "on_failure/2" do
+    test "records the failure in the audit log" do
+      episodic = episodic_fixture()
+      error = %RuntimeError{message: "Unable to update episodic #{episodic.id}: :timeout"}
+
+      EpisodicalUpdate.on_failure(%{"id" => episodic.id}, error)
+
+      assert [%Episodical.Audit.Log{} = log] = Episodical.Audit.list_logs()
+      assert log.action_taken == "update_episodic"
+      assert log.entity_id == episodic.id
+      assert log.entity_type == "episodic"
+      assert log.was_success == false
+      assert log.debug =~ ":timeout"
     end
   end
 

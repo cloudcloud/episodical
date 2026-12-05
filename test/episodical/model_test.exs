@@ -28,6 +28,15 @@ defmodule Episodical.ModelTest do
       assert Model.get_episodic!(episodic.id) == episodic
     end
 
+    test "list_auto_check_episodics/0 returns only the auto-check enabled episodics" do
+      auto = episodic_fixture(should_auto_check: true)
+      _manual = episodic_fixture(should_auto_check: false)
+
+      ids = Model.list_auto_check_episodics() |> Enum.map(& &1.id)
+
+      assert ids == [auto.id]
+    end
+
     test "create_episodic/1 with valid data creates a episodic" do
       valid_attrs = %{
         status: "some status",
@@ -482,6 +491,8 @@ defmodule Episodical.ModelTest do
 
     import Episodical.ModelFixtures
 
+    setup :clear_config
+
     @invalid_attrs %{name: nil, value: nil}
 
     test "list_config/0 lists all config" do
@@ -496,6 +507,13 @@ defmodule Episodical.ModelTest do
 
       assert config_one == Model.get_config!(config_one.id)
       assert config_two == Model.get_config!(config_two.id)
+    end
+
+    test "get_config_by_name/1 will return the specified config or nil" do
+      config = config_fixture(:episodic_auto_update_interval)
+
+      assert config == Model.get_config_by_name("episodic_auto_update_interval")
+      assert nil == Model.get_config_by_name("no_such_config")
     end
 
     test "update_config/2 will appropriately update the given config" do
@@ -537,5 +555,13 @@ defmodule Episodical.ModelTest do
 
       %{episodic: episodic, episode: episode, episode_two: episode_two}
     end
+  end
+
+  # The test database is seeded with default config rows; tests that assert on
+  # exact config state start from a clean slate. The sandbox rolls the deletion
+  # back after each test, so the seeds remain available to subsequent runs.
+  defp clear_config(_) do
+    Episodical.Repo.delete_all(Episodical.Model.Config)
+    :ok
   end
 end

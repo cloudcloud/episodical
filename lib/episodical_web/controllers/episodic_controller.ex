@@ -5,7 +5,6 @@ defmodule EpisodicalWeb.EpisodicController do
   alias Episodical.Model
   alias Episodical.Model.Episodic
   alias Episodical.Repo
-  alias Episodical.Workers.EpisodicalUpdate
   alias Episodical.Local
 
   def index(conn, _) do
@@ -90,7 +89,7 @@ defmodule EpisodicalWeb.EpisodicController do
   end
 
   def refresh(conn, %{"episodic_id" => id}) do
-    Que.add(EpisodicalUpdate, %{"id" => id})
+    Model.enqueue_episodic_update(id)
 
     conn
     |> put_flash(:info, "Content refresh begun.")
