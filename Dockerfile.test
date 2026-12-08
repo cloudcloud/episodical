@@ -3,7 +3,9 @@ FROM elixir:${ELIXIR_VERSION} AS base
 
 WORKDIR /app
 
-ENV MIX_ENV="test"
+ARG MIX_ENV="test"
+ENV MIX_ENV="${MIX_ENV}"
+
 ENV LANG="en_US.UTF-8"
 ENV LANGUAGE="en_US:en"
 ENV LC_ALL="en_US.UTF-8"
