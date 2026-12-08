@@ -21,7 +21,8 @@ COPY mix.exs mix.lock ./
 RUN mix deps.get && mkdir config
 
 COPY .buildkite/scripts/build.sh config/config.exs config/test.exs config/
-RUN ./config/build.sh && mix deps.compile
+RUN mv config/test.exs config/prod.exs && \
+  ./config/build.sh && mix deps.compile
 
 COPY . .
 RUN mix assets.setup && mix assets.build && mix compile
