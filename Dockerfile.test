@@ -26,5 +26,3 @@ RUN ./config/build.sh && mix deps.compile
 
 COPY . .
 RUN mix assets.setup && mix assets.build && mix compile
-
-USER 1000:1000
