@@ -18,8 +18,6 @@ RUN apt-get update -y && \
 RUN mix local.hex --force && \
   mix local.rebar --force
 
-USER 1000:1000
-
 COPY mix.exs mix.lock ./
 RUN mix deps.get --only $MIX_ENV && mkdir config
 
@@ -28,3 +26,5 @@ RUN ./config/build.sh && mix deps.compile
 
 COPY . .
 RUN mix assets.setup && mix assets.build && mix compile
+
+USER 1000:1000
