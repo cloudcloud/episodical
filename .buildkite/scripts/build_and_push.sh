@@ -26,4 +26,4 @@ docker pull "${repo}/episodical:latest"
 
 # Build and push!
 docker build --push -t "${repo}/episodical:${tag}" -f Dockerfile .
-docker build --push --build-arg MIX_ENV=prod -t "${repo}/episodical:${tag}-dev" -f Dockerfile.test .
+docker build --push --build-arg MIX_ENV=sandbox -t "${repo}/episodical:${tag}-dev" -f Dockerfile.test .

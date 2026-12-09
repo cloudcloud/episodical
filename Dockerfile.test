@@ -19,7 +19,7 @@ RUN mix local.hex --force && \
   mix local.rebar --force
 
 COPY mix.exs mix.lock ./
-RUN mix deps.get --only $MIX_ENV && mkdir config
+RUN mix deps.get --only ${MIX_ENV} && mkdir config
 
 COPY .buildkite/scripts/build.sh config/config.exs config/${MIX_ENV}.exs config/
 RUN ./config/build.sh && mix deps.compile
