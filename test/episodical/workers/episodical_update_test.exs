@@ -6,6 +6,7 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
   alias Episodical.Workers.EpisodicalUpdate
 
   import Episodical.ExternalFixtures
+  import Episodical.LocalFixtures
   import Episodical.ModelFixtures
 
   @moduletag :capture_log
@@ -49,6 +50,19 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
       assert_raise RuntimeError, ~r/Unable to update episodic/, fn ->
         EpisodicalUpdate.perform(%{"id" => episodic.id})
       end
+    end
+  end
+
+  describe "when file discovery fails" do
+    setup [:setup_data]
+
+    test "completes the job with no files instead of crashing opaquely", %{episodic: episodic} do
+      path = path_fixture(%{name: "test/does_not_exist/"})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+
+      assert {:ok, ep, files_found} = EpisodicalUpdate.perform(%{"id" => episodic.id})
+      assert ep.id == episodic.id
+      assert files_found == []
     end
   end
 

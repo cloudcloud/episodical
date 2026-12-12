@@ -126,25 +126,59 @@ defmodule Episodical.Local do
   end
 
   @doc """
-  Taken a path, find files that match a particular pattern.
+  Takes an episodic with an associated path and discovers the files on disk that
+  belong to it, linking each found file to its episode.
+
+  Returns `{:ok, count}` where count is the number of files matched to known
+  episodes, or `{:error, reason}` when discovery cannot proceed: no usable path
+  associated, the path location does not exist, or a configured pattern is not a
+  valid regex.
   """
-  @spec discover_files(Model.Episodic.t()) :: list()
+  @spec discover_files(Model.Episodic.t()) :: {:ok, non_neg_integer()} | {:error, String.t()}
   def discover_files(%Model.Episodic{} = episodic) do
-    {:ok, layout_regex} =
-      Model.get_config_by_name!("episodic_path_layout")
-      |> Local.Path.use_path_layout(episodic)
-
-    with true <- File.dir?(episodic.path.name),
-         {:ok, files} <- Local.Path.find_matching_files(episodic.path, layout_regex) do
-      {:ok, file_match} =
-        Model.get_config_by_name!("episodic_filename_pattern")
-        |> Map.fetch!(:value)
-        |> Regex.compile()
-
+    with {:ok, base_dir} <- fetch_base_dir(episodic),
+         true <- File.dir?(base_dir),
+         {:ok, layout_regex} <- build_layout_regex(episodic),
+         {:ok, files} <- Local.Path.find_matching_files(episodic.path, layout_regex),
+         {:ok, file_match} <- build_filename_pattern() do
       match_file_to_episode(episodic, file_match, files)
     else
-      false ->
-        {:error, "Path is not a valid location."}
+      {:error, reason} -> {:error, reason}
+      false -> {:error, "Path is not a valid location."}
+    end
+  end
+
+  defp fetch_base_dir(%Model.Episodic{path: %Local.Path{name: name}}) when is_binary(name) do
+    {:ok, name}
+  end
+
+  defp fetch_base_dir(_episodic) do
+    {:error, "Episodic is not associated with a path."}
+  end
+
+  defp build_layout_regex(episodic) do
+    config = Model.get_config_by_name!("episodic_path_layout")
+
+    case Local.Path.use_path_layout(config, episodic) do
+      {:ok, regex} ->
+        {:ok, regex}
+
+      {:error, reason} ->
+        {:error, "Invalid episodic_path_layout configuration: #{inspect(reason)}"}
+    end
+  end
+
+  defp build_filename_pattern do
+    pattern =
+      Model.get_config_by_name!("episodic_filename_pattern")
+      |> Map.fetch!(:value)
+
+    case Regex.compile(pattern) do
+      {:ok, regex} ->
+        {:ok, regex}
+
+      {:error, reason} ->
+        {:error, "Invalid episodic_filename_pattern configuration: #{inspect(reason)}"}
     end
   end
 

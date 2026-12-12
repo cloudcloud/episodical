@@ -43,15 +43,19 @@ defmodule Episodical.Workers.EpisodicalUpdate do
   end
 
   defp discover_and_return(episodic) do
-    if nil != episodic.path do
-      {:ok, files_found} =
-        episodic
-        |> Repo.preload([:episodes])
-        |> Episodical.Local.discover_files()
+    case episodic.path do
+      nil ->
+        {:ok, episodic, []}
 
-      {:ok, episodic, files_found}
-    else
-      {:ok, episodic, []}
+      _path ->
+        case episodic |> Repo.preload([:episodes]) |> Episodical.Local.discover_files() do
+          {:ok, files_found} ->
+            {:ok, episodic, files_found}
+
+          {:error, reason} ->
+            Logger.warning("File discovery failed for episodic #{episodic.id}: #{reason}")
+            {:ok, episodic, []}
+        end
     end
   end
 

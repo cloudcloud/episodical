@@ -245,5 +245,51 @@ defmodule Episodical.LocalTest do
       assert Enum.all?(files, &(&1.episodic_id == episodic.id))
       assert Enum.all?(files, &(&1.episode_id != nil))
     end
+
+    test "returns an error when the episodic has no path associated" do
+      episodic = episodic_fixture()
+
+      assert {:error, reason} = Local.discover_files(episodic)
+      assert reason =~ "not associated with a path"
+    end
+
+    test "returns an error when the path location does not exist" do
+      path = path_fixture(%{name: "test/does_not_exist/"})
+      episodic = episodic_fixture(%{title: "Episodic"})
+
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+      episodic = Episodical.Repo.preload(episodic, :path)
+
+      assert {:error, reason} = Local.discover_files(episodic)
+      assert reason =~ "Path is not a valid location."
+    end
+
+    test "returns an error when the path layout configuration is not a valid regex" do
+      path = path_fixture(%{name: "test/test_data/"})
+      episodic = episodic_fixture(%{title: "Episodic"})
+
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+
+      config = Episodical.Model.get_config_by_name!("episodic_path_layout")
+      {:ok, _config} = Episodical.Model.update_config(config, %{value: "(["})
+
+      assert {:error, reason} = Local.discover_files(episodic)
+      assert reason =~ "episodic_path_layout"
+    end
+
+    test "returns an error when the filename pattern configuration is not a valid regex" do
+      path = path_fixture(%{name: "test/test_data/"})
+      episodic = episodic_fixture(%{title: "Episodic"})
+
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+
+      config = Episodical.Model.get_config_by_name!("episodic_filename_pattern")
+      {:ok, _config} = Episodical.Model.update_config(config, %{value: "(["})
+
+      assert {:error, reason} = Local.discover_files(episodic)
+      assert reason =~ "episodic_filename_pattern"
+    end
   end
 end
