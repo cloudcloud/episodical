@@ -121,13 +121,20 @@ defmodule Episodical.ModelFixtures do
   Generate a config of a specific type.
   """
   def config_fixture(atom, attrs \\ %{}) do
+    defaults = %{
+      "name" => Atom.to_string(atom),
+      "value" => gen_config_input(atom),
+      "is_active" => true
+    }
+
+    # Normalize override keys to strings so that both atom-keyed
+    # (%{value: ...}) and string-keyed (%{"value" => ...}) attrs override the
+    # defaults. Enum.into/2 alone would merge atom keys alongside the string-keyed
+    # defaults instead of replacing them, silently dropping the override.
     input =
-      attrs
-      |> Enum.into(%{
-        "name" => Atom.to_string(atom),
-        "value" => gen_config_input(atom),
-        "is_active" => true
-      })
+      Enum.reduce(attrs, defaults, fn {key, value}, acc ->
+        Map.put(acc, to_string(key), value)
+      end)
 
     Episodical.Repo.insert!(%Episodical.Model.Config{
       name: input["name"],

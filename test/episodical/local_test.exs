@@ -202,4 +202,48 @@ defmodule Episodical.LocalTest do
       assert %Ecto.Changeset{} = Local.change_file(file)
     end
   end
+
+  describe "discover_files/1" do
+    import Episodical.LocalFixtures
+    import Episodical.ModelFixtures
+
+    setup do
+      # Start from a known config state so this test does not depend on seeded values.
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+
+      config_fixture(:episodic_path_layout, %{
+        value: ":upper_word_title/:upper_word_season/:files"
+      })
+
+      config_fixture(:episodic_filename_pattern, %{
+        value: ".+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)"
+      })
+
+      :ok
+    end
+
+    test "finds files matching an episodic's path and links them to episodes" do
+      path = path_fixture(%{name: "test/test_data/"})
+      episodic = episodic_fixture(%{title: "Episodic"})
+
+      # Associate the path the same way the web form does
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+
+      episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
+      episode_fixture(%{season: 2, index: 1, episodic_id: episodic.id})
+
+      # Preload episodes after creation; Repo.preload skips associations that are
+      # already loaded onto the struct.
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+
+      assert {:ok, count} = Local.discover_files(episodic)
+      assert count == 3
+
+      files = Local.list_files()
+      assert length(files) == 3
+      assert Enum.all?(files, &(&1.episodic_id == episodic.id))
+      assert Enum.all?(files, &(&1.episode_id != nil))
+    end
+  end
 end
