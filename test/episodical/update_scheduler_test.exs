@@ -1,9 +1,12 @@
 defmodule Episodical.UpdateSchedulerTest do
   use Episodical.DataCase
 
+  import Episodical.ExternalFixtures
   import Episodical.ModelFixtures
 
+  alias Episodical.Repo
   alias Episodical.UpdateScheduler
+  alias Episodical.Workers.EpisodicalUpdate
 
   @moduletag :capture_log
 
@@ -33,11 +36,101 @@ defmodule Episodical.UpdateSchedulerTest do
     end
   end
 
+  describe "enqueue_pending_updates/0" do
+    test "enqueues an update job for each auto-check episodic" do
+      token = token_fixture() |> Repo.preload([:provider])
+      auto_one = episodic_fixture(provider_id: token.provider.id)
+      auto_two = episodic_fixture(provider_id: token.provider.id)
+      _manual = episodic_fixture(provider_id: token.provider.id, should_auto_check: false)
+
+      stub_series_response(auto_one.external_id)
+
+      assert UpdateScheduler.enqueue_pending_updates() == 2
+
+      # The enqueued jobs are processed by Que; wait for them to complete so the
+      # assertions observe the correct episodes end to end.
+      assert eventually(fn ->
+               Enum.all?([auto_one, auto_two], fn episodic ->
+                 Enum.any?(
+                   Que.Persistence.completed(EpisodicalUpdate),
+                   &(&1.arguments == %{"id" => episodic.id})
+                 )
+               end)
+             end)
+    end
+
+    test "enqueues nothing when no episodic has auto-check enabled" do
+      _manual = episodic_fixture(should_auto_check: false)
+
+      assert UpdateScheduler.enqueue_pending_updates() == 0
+    end
+
+    test "sweeps the auto-check episodics when the scheduler ticks" do
+      token = token_fixture() |> Repo.preload([:provider])
+      episodic = episodic_fixture(provider_id: token.provider.id)
+
+      stub_series_response(episodic.external_id)
+
+      send(UpdateScheduler, :tick)
+
+      assert eventually(fn ->
+               Enum.any?(
+                 Que.Persistence.completed(EpisodicalUpdate),
+                 &(&1.arguments == %{"id" => episodic.id})
+               )
+             end)
+    end
+  end
+
   # The test database is seeded with default config rows; these tests start from
   # a clean slate. The sandbox rolls the deletion back after each test, so the
   # seeds remain available to subsequent runs.
   defp clear_config(_) do
     Episodical.Repo.delete_all(Episodical.Model.Config)
     :ok
+  end
+
+  # Stubs the provider response for the series lookup the update worker performs,
+  # so enqueued jobs can run to completion instead of failing on a missing stub.
+  defp stub_series_response(external_id) do
+    RequestStub.set_response(
+      :get,
+      "https://api4.thetvdb.com/v4/series/#{external_id}/extended?meta=episodes&short=true",
+      {:ok,
+       %{
+         status_code: 200,
+         body:
+           Jason.encode!(%{
+             status: "success",
+             data: %{
+               id: external_id,
+               remoteIds: [%{sourceName: "IMDB", id: "tt666"}],
+               image: "https://example.com/img.png",
+               status: %{name: "continuing"},
+               nextAired: "2025-07-19",
+               overview: "This is the overview",
+               originalLanguage: "eng",
+               genres: [],
+               episodes: []
+             }
+           })
+       }}
+    )
+  end
+
+  # Polls `fun` until it returns a truthy value or the timeout elapses, so that
+  # assertions on asynchronously processed background jobs are deterministic.
+  defp eventually(fun, timeout_ms \\ 5_000, interval_ms \\ 25) do
+    cond do
+      fun.() ->
+        true
+
+      timeout_ms <= 0 ->
+        false
+
+      true ->
+        Process.sleep(interval_ms)
+        eventually(fun, timeout_ms - interval_ms, interval_ms)
+    end
   end
 end
