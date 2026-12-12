@@ -444,30 +444,51 @@ defmodule Episodical.Model do
   @doc """
   Given a list of found files that match the particular Episodic pattern, look for a known
   episode that matches the specific pattern.
+
+  The filename pattern is expected to provide named capture groups `season` and
+  `episode` (for example `.+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)`).
+  Files whose matches lack either group — or whose groups do not parse as
+  integers — simply never match, rather than raising.
   """
-  @spec file_find_matching_episode(Episodic.t(), map(), String.t()) :: bool()
+  @spec file_find_matching_episode(Episodic.t(), map() | nil, String.t()) :: boolean()
   def file_find_matching_episode(episodic, matches, filename) do
-    season = String.to_integer(matches["season"])
-    episode = String.to_integer(matches["episode"])
+    with {:ok, season} <- parse_capture(matches, "season"),
+         {:ok, episode_number} <- parse_capture(matches, "episode") do
+      case file_matching_episode(episodic.episodes, season, episode_number) do
+        {:ok, id} ->
+          episode =
+            Episodical.Model.get_episode!(id)
+            |> Repo.preload(:file)
 
-    case file_matching_episode(episodic.episodes, season, episode) do
-      {:ok, id} ->
-        episode =
-          Episodical.Model.get_episode!(id)
-          |> Repo.preload(:file)
+          Local.get_or_insert_file(%{
+            "name" => filename,
+            "episodic" => episodic,
+            "episode" => episode,
+            "path" => episodic.path,
+            "last_checked_at" => DateTime.now!("Etc/UTC")
+          })
 
-        Local.get_or_insert_file(%{
-          "name" => filename,
-          "episodic" => episodic,
-          "episode" => episode,
-          "path" => episodic.path,
-          "last_checked_at" => DateTime.now!("Etc/UTC")
-        })
+          true
 
-        true
-
-      false ->
+        false ->
+          false
+      end
+    else
+      _ ->
         false
+    end
+  end
+
+  defp parse_capture(matches, name) do
+    case matches do
+      %{^name => value} when is_binary(value) ->
+        case Integer.parse(value) do
+          {number, ""} -> {:ok, number}
+          _ -> :error
+        end
+
+      _ ->
+        :error
     end
   end
 

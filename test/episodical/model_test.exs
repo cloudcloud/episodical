@@ -537,21 +537,49 @@ defmodule Episodical.ModelTest do
 
     setup [:setup_episodes]
 
-    @file_matches %{
-      "season" => "1",
-      "episode" => "1"
-    }
+    test "links a found file to the matching episode", %{episodic: episodic, episode: episode} do
+      matches = %{"season" => "1", "episode" => "1"}
 
-    test "updates matched found episode files", %{episodic: episodic, episode: episode} do
-      _ = episodic
-      _ = episode
+      assert Model.file_find_matching_episode(episodic, matches, "Show.S01E01.mkv")
+
+      assert [file] = Episodical.Local.list_files()
+      assert file.name == "Show.S01E01.mkv"
+      assert file.episodic_id == episodic.id
+      assert file.episode_id == episode.id
+    end
+
+    test "does not link a file when no episode matches the captures", %{episodic: episodic} do
+      matches = %{"season" => "9", "episode" => "9"}
+
+      refute Model.file_find_matching_episode(episodic, matches, "Show.S09E09.mkv")
+      assert [] = Episodical.Local.list_files()
+    end
+
+    test "does not raise when the pattern provides no named captures", %{episodic: episodic} do
+      # A positional-only pattern yields an empty match map, and a file that
+      # does not match the pattern at all yields nil. Neither may crash.
+      refute Model.file_find_matching_episode(episodic, %{}, "Show.S01E01.mkv")
+      refute Model.file_find_matching_episode(episodic, nil, "Show.S01E01.mkv")
+
+      assert [] = Episodical.Local.list_files()
+    end
+
+    test "does not raise when captures do not parse as integers", %{episodic: episodic} do
+      matches = %{"season" => "one", "episode" => "1"}
+
+      refute Model.file_find_matching_episode(episodic, matches, "Show.S01E01.mkv")
+      assert [] = Episodical.Local.list_files()
     end
 
     defp setup_episodes(_) do
-      episode = episode_fixture()
-      episode_two = episode_fixture()
-
       episodic = episodic_fixture()
+
+      episode = episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+      episode_two = episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
+
+      # file_find_matching_episode expects loaded associations, the same way
+      # the update worker preloads them before discovery runs.
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
 
       %{episodic: episodic, episode: episode, episode_two: episode_two}
     end
