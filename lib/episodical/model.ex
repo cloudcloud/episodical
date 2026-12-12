@@ -28,6 +28,25 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Returns a map of episodic id to title for the given ids. Ids that are not
+  valid UUIDs, or that don't match an existing episodic, are left out.
+  """
+  @spec episodic_titles([binary]) :: %{binary => String.t()}
+  def episodic_titles(ids) do
+    case Enum.filter(ids, &match?({:ok, _}, Ecto.UUID.cast(&1))) do
+      [] ->
+        %{}
+
+      valid_ids ->
+        Episodic
+        |> where([e], e.id in ^valid_ids)
+        |> select([e], {e.id, e.title})
+        |> Repo.all()
+        |> Map.new()
+    end
+  end
+
+  @doc """
   Returns the list of episodics that have the auto-check flag enabled.
   """
   @spec list_auto_check_episodics() :: [Episodic.t()]

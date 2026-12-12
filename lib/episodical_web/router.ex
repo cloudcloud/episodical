@@ -36,6 +36,8 @@ defmodule EpisodicalWeb.Router do
     resources "/config", ConfigController, only: [:index, :edit, :update]
 
     resources "/paths", PathsController
+
+    get "/audit", AuditController, :index
   end
 
   # Other scopes may use custom stacks.

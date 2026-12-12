@@ -15,6 +15,17 @@ defmodule Episodical.AuditTest do
       assert Audit.list_logs() == [log]
     end
 
+    test "list_logs/0 returns the newest logs first" do
+      older =
+        log_fixture()
+        |> Ecto.Changeset.change(inserted_at: ~U[2026-01-01 00:00:00Z])
+        |> Episodical.Repo.update!()
+
+      newer = log_fixture()
+
+      assert Enum.map(Audit.list_logs(), & &1.id) == [newer.id, older.id]
+    end
+
     test "get_log!/1 returns the log with given id" do
       log = log_fixture()
       assert Audit.get_log!(log.id) == log
