@@ -194,9 +194,13 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
 
       conn = post(conn, ~p"/episodics", episodic: create_with(provider, "No Matches"))
 
-      assert %{id: id} = redirected_params(conn)
+      [episodic] =
+        Enum.filter(Episodical.Model.list_episodics(), &(&1.title == "No Matches"))
+
+      # Straight to the selection page, to search again or enter the series ID
+      assert redirected_to(conn) == ~p"/episodics/#{episodic}/associate/#{provider}"
       assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "found no matching series"
-      assert Episodical.Model.get_episodic!(id).provider_id == nil
+      assert episodic.provider_id == nil
     end
 
     test "still creates the episodic when the search fails", %{conn: conn, provider: provider} do

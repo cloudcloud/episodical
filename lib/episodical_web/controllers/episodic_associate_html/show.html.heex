@@ -1,9 +1,14 @@
 <.header>
   Provider selection
-  <:subtitle>Select the Provider reference for {@episodic.title} below</:subtitle>
+  <:subtitle>Select the {@provider.name} series for {@episodic.title} below</:subtitle>
 </.header>
 
-<.table id="provider_shows" rows={@results}>
+<p :if={@results == []} class="mt-6 text-sm text-zinc-400">
+  No series matched "{@query}"{if @year, do: " in #{@year}"}. Try a different title or year below,
+  or enter the series ID.
+</p>
+
+<.table :if={@results != []} id="provider_shows" rows={@results}>
   <:col :let={result} label="Title">{result["name"]}</:col>
   <:col :let={result} label="Released">{result["date_began"]}</:col>
   <:col :let={result} label="Overview">{result["overview"]}</:col>
@@ -20,6 +25,47 @@
     </.simple_form>
   </:action>
 </.table>
+
+<div class="mt-10 grid gap-8 sm:grid-cols-2">
+  <.simple_form
+    :let={f}
+    for={to_form(%{"query" => @query, "year" => @year && to_string(@year)})}
+    action={~p"/episodics/#{@episodic}/associate/#{@provider}"}
+    method="get"
+  >
+    <.header class="text-base">
+      Search again
+      <:subtitle>
+        Titles can differ from the provider's, such as censored words. Leave the year blank to
+        search every year.
+      </:subtitle>
+    </.header>
+    <.input field={f[:query]} type="text" label="Title" />
+    <.input field={f[:year]} type="number" label="Year" />
+    <:actions>
+      <.button>Search</.button>
+    </:actions>
+  </.simple_form>
+
+  <.simple_form
+    for={to_form(%{})}
+    action={~p"/episodics/#{@episodic}/associate"}
+    method="post"
+  >
+    <.header class="text-base">
+      Enter the series ID
+      <:subtitle>
+        The number shown as "TheTVDB.com Series ID" on the series' page, such as 403294.
+      </:subtitle>
+    </.header>
+    <input type="hidden" name="provider_id" value={@provider.id} />
+    <input type="hidden" name="manual" value="true" />
+    <.input id="external_id" name="external_id" value="" type="text" label="Series ID" />
+    <:actions>
+      <.button>Link series</.button>
+    </:actions>
+  </.simple_form>
+</div>
 
 <.link
   class="text-sm text-indigo-200 hover:text-indigo-500"

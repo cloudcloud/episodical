@@ -24,14 +24,16 @@ defmodule Episodical.External.Provider.TheTVDB do
   @doc """
   Make an API call to retrieve potential matches for a given show.
   """
-  @spec search_by_show_title(Provider.t(), String.t(), integer()) :: list()
+  @spec search_by_show_title(Provider.t(), String.t(), integer() | nil) :: {:ok, list()} | :error
   def search_by_show_title(
         %Provider{model_type: :episodic} = provider,
         title,
         year
       ) do
+    # Without a year, the search covers every year
     query =
       %{"type" => "series", "query" => title, "year" => year}
+      |> Map.reject(fn {_key, value} -> is_nil(value) end)
       |> URI.encode_query()
 
     case api_call(provider, "#{@base_url}search?#{query}") do
@@ -40,6 +42,18 @@ defmodule Episodical.External.Provider.TheTVDB do
 
       _ ->
         :error
+    end
+  end
+
+  @doc """
+  Looks up a series by its TheTVDB id, returning its name, or `:error` when
+  there's no such series (or the request fails).
+  """
+  @spec get_series_name(Provider.t(), String.t()) :: {:ok, String.t()} | :error
+  def get_series_name(%Provider{model_type: :episodic} = provider, id) do
+    case api_call(provider, "#{@base_url}series/#{id}") do
+      {:ok, %{"data" => %{"name" => name}}} when is_binary(name) -> {:ok, name}
+      _ -> :error
     end
   end
 
