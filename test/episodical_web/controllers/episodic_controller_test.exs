@@ -253,6 +253,24 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
     end
   end
 
+  describe "show episodic" do
+    test "shows the file linked to each episode", %{conn: conn} do
+      episodic = episodic_fixture(%{title: "Linked Files"})
+      episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
+
+      # Link a file the same way a scan does
+      episodic = Repo.preload(episodic, [:episodes, :path])
+      matches = %{"season" => "1", "episode" => "1"}
+      filename = "/media/tvshows/Linked Files/Season 1/Linked.Files.S01E01.mkv"
+
+      assert true == Episodical.Model.file_find_matching_episode(episodic, matches, filename)
+
+      response = conn |> get(~p"/episodics/#{episodic}") |> html_response(200)
+      assert response =~ filename
+    end
+  end
+
   describe "path association" do
     setup [:create_episodic]
 

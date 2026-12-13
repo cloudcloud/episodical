@@ -681,6 +681,27 @@ defmodule Episodical.ModelTest do
       assert Model.metadata_language() == nil
     end
 
+    test "update_config/2 only accepts a filename pattern with named groups" do
+      config = config_fixture(:episodic_filename_pattern)
+      named = ".+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)"
+
+      assert {:ok, %Config{value: ^named}} = Model.update_config(config, %{value: named})
+
+      assert {:error, changeset} =
+               Model.update_config(config, %{value: ".+\\.S(\\d+)E(\\d+)\\.([a-z0-9]+)"})
+
+      assert %{value: [message]} = errors_on(changeset)
+      assert message =~ "must have named episode and season group(s)"
+
+      assert {:error, changeset} = Model.update_config(config, %{value: "(?<season>"})
+      assert %{value: ["is not a valid regex: " <> _]} = errors_on(changeset)
+    end
+
+    test "Config.filename_pattern_problem/1 names what's missing" do
+      assert Config.filename_pattern_problem("S(?<season>\\d+)E(?<episode>\\d+)") == nil
+      assert Config.filename_pattern_problem("S(?<season>\\d+)E(\\d+)") =~ "named episode group"
+    end
+
     test "update_config/2 only accepts a language code for the language" do
       config = config_fixture(:episodical_language)
 
@@ -731,14 +752,16 @@ defmodule Episodical.ModelTest do
     end
 
     test "reports a matching file that can't be saved", %{episodic: episodic} do
-      # An unsaved, invalid Path makes saving the file fail
-      episodic = %{episodic | path: %Episodical.Local.Path{name: "/media", should_auto_check: nil}}
+      # Episodes whose ids don't exist in the database make the save fail
+      # after the match, the way a real problem would
+      missing_episodes = Enum.map(episodic.episodes, &%{&1 | id: Ecto.UUID.generate()})
+      episodic = %{episodic | episodes: missing_episodes}
       matches = %{"season" => "1", "episode" => "1"}
 
       assert {:error, reason} =
                Model.file_find_matching_episode(episodic, matches, "Show.S01E01.mkv")
 
-      assert reason =~ "invalid file"
+      assert reason =~ "expected at least one result"
       assert [] = Episodical.Local.list_files()
     end
 

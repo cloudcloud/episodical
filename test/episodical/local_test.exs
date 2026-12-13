@@ -365,14 +365,16 @@ defmodule Episodical.LocalTest do
     end
 
     test "reports files that match but can't be saved, instead of counting them" do
+      path = path_fixture(%{name: "test/test_data/"})
       episodic = episodic_fixture(%{title: "Episodic"})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
       episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
 
-      # An unsaved, invalid Path at the right location makes every save fail
-      episodic =
-        episodic
-        |> Episodical.Repo.preload([:episodes])
-        |> Map.put(:path, %Episodical.Local.Path{name: "test/test_data/", should_auto_check: nil})
+      # Episodes whose ids don't exist in the database make every save fail
+      # after the match, the way a real problem would
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+      missing_episodes = Enum.map(episodic.episodes, &%{&1 | id: Ecto.UUID.generate()})
+      episodic = %{episodic | episodes: missing_episodes}
 
       assert {:error, reason} = Local.discover_files(episodic)
       assert reason =~ "0 matched file(s) saved, but 1 couldn't be saved"
@@ -419,11 +421,29 @@ defmodule Episodical.LocalTest do
       {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
       episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
 
-      config = Episodical.Model.get_config_by_name!("episodic_filename_pattern")
-      {:ok, _config} = Episodical.Model.update_config(config, %{value: "(["})
+      # The Config page rejects this now, but an older install may still have it
+      Episodical.Model.get_config_by_name!("episodic_filename_pattern")
+      |> Ecto.Changeset.change(value: "([")
+      |> Episodical.Repo.update!()
 
       assert {:error, reason} = Local.discover_files(episodic)
       assert reason =~ "episodic_filename_pattern"
+    end
+
+    test "returns an error when the filename pattern has no named groups" do
+      path = path_fixture(%{name: "test/test_data/"})
+      episodic = episodic_fixture(%{title: "Episodic"})
+
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+
+      # The original default pattern, which still exists on older installs
+      Episodical.Model.get_config_by_name!("episodic_filename_pattern")
+      |> Ecto.Changeset.change(value: ".+\\.S(\\d+)E(\\d+)\\.([a-z0-9]+)")
+      |> Episodical.Repo.update!()
+
+      assert {:error, reason} = Local.discover_files(episodic)
+      assert reason =~ "must have named episode and season group(s)"
     end
   end
 end
