@@ -11,7 +11,13 @@
 <.list>
   <:item title="Name">{@path.name}</:item>
   <:item title="Last Checked At">{@path.last_checked_at}</:item>
-  <:item title="Should Auto Check">{@path.should_auto_check}</:item>
+  <:item title="Should Auto Check">
+    <.boolean_icon
+      value={@path.should_auto_check}
+      true_label="Auto-check on"
+      false_label="Auto-check off"
+    />
+  </:item>
 </.list>
 
 <.header class="mt-10">

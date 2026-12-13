@@ -8,6 +8,17 @@ defmodule EpisodicalWeb.ConfigControllerTest do
       conn = get(conn, ~p"/config")
       assert html_response(conn, 200) =~ "Configuration Options"
     end
+
+    test "shows whether each entry is active as an icon", %{conn: conn} do
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      config_fixture(:episodic_path_layout, %{is_active: true})
+      config_fixture(:episodical_language, %{is_active: false})
+
+      response = conn |> get(~p"/config") |> html_response(200)
+
+      assert response =~ ~s(title="Active")
+      assert response =~ ~s(title="Inactive")
+    end
   end
 
   describe "edit config item" do
