@@ -182,6 +182,30 @@ defmodule Episodical.External do
     do: {:error, "The #{service_type} provider is not supported for Episodics."}
 
   @doc """
+  Checks a series id entered by hand against the Provider, returning the id
+  (trimmed) and the series' name when it exists.
+  """
+  @spec find_episodic_series(Provider.t(), String.t()) ::
+          {:ok, String.t(), String.t()} | {:error, String.t()}
+  def find_episodic_series(%Provider{service_type: "thetvdb"} = provider, id) do
+    id = id |> to_string() |> String.trim()
+
+    cond do
+      not Regex.match?(~r/^\d+$/, id) ->
+        {:error, "A TheTVDB series ID is a number, like 403294."}
+
+      true ->
+        case TheTVDB.get_series_name(provider, id) do
+          {:ok, name} -> {:ok, id, name}
+          :error -> {:error, "TheTVDB has no series with ID #{id}."}
+        end
+    end
+  end
+
+  def find_episodic_series(%Provider{service_type: service_type}, _id),
+    do: {:error, "The #{service_type} provider is not supported for Episodics."}
+
+  @doc """
   Gets a single provider.
 
   Raises `Ecto.NoResultsError` if the Provider does not exist.

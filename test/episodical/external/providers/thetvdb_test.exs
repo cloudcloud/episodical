@@ -71,6 +71,37 @@ defmodule Episodical.External.Provider.TheTVDBTest do
     end
   end
 
+  describe "search_by_show_title/3 without a year" do
+    test "leaves the year out of the search" do
+      token = token_fixture()
+      provider = Repo.get!(Episodical.External.Provider, token.provider_id)
+      query = URI.encode_query(%{"type" => "series", "query" => "Any Year"})
+
+      stub_get("#{@api}/search?#{query}", %{"status" => "success", "data" => []})
+
+      assert {:ok, []} = TheTVDB.search_by_show_title(provider, "Any Year", nil)
+    end
+  end
+
+  describe "get_series_name/2" do
+    setup do
+      token = token_fixture()
+      %{provider: Repo.get!(Episodical.External.Provider, token.provider_id)}
+    end
+
+    test "returns the series' name", %{provider: provider} do
+      stub_get("#{@api}/series/8001", %{"status" => "success", "data" => %{"name" => "Found"}})
+
+      assert {:ok, "Found"} = TheTVDB.get_series_name(provider, "8001")
+    end
+
+    test "returns :error for an unknown series", %{provider: provider} do
+      stub_response("#{@api}/series/8002", {:ok, %{status_code: 404, body: "{}"}})
+
+      assert :error = TheTVDB.get_series_name(provider, "8002")
+    end
+  end
+
   describe "get_series/3" do
     setup do
       token = token_fixture()

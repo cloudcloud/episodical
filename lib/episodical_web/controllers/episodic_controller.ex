@@ -96,9 +96,9 @@ defmodule EpisodicalWeb.EpisodicController do
         |> put_flash(
           :error,
           "Episodic created, but #{provider.name} found no matching series. " <>
-            "Check the title and year, then use Configure provider when editing."
+            "Try a different search below, or enter the series ID."
         )
-        |> redirect(to: ~p"/episodics/#{episodic}")
+        |> redirect(to: ~p"/episodics/#{episodic}/associate/#{provider}")
 
       {:ok, _matches} ->
         conn
