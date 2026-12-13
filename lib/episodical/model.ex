@@ -521,30 +521,22 @@ defmodule Episodical.Model do
   Given a list of found files that match the particular Episodic pattern, look for a known
   episode that matches the specific pattern.
 
+  Returns `true` when the file is saved against its episode, `false` when no
+  episode matches, and `{:error, reason}` when a matching file can't be saved.
+
   The filename pattern is expected to provide named capture groups `season` and
   `episode` (for example `.+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)`).
   Files whose matches lack either group — or whose groups do not parse as
   integers — simply never match, rather than raising.
   """
-  @spec file_find_matching_episode(Episodic.t(), map() | nil, String.t()) :: boolean()
+  @spec file_find_matching_episode(Episodic.t(), map() | nil, String.t()) ::
+          boolean() | {:error, String.t()}
   def file_find_matching_episode(episodic, matches, filename) do
     with {:ok, season} <- parse_capture(matches, "season"),
          {:ok, episode_number} <- parse_capture(matches, "episode") do
       case file_matching_episode(episodic.episodes, season, episode_number) do
         {:ok, id} ->
-          episode =
-            Episodical.Model.get_episode!(id)
-            |> Repo.preload(:file)
-
-          Local.get_or_insert_file(%{
-            "name" => filename,
-            "episodic" => episodic,
-            "episode" => episode,
-            "path" => episodic.path,
-            "last_checked_at" => DateTime.now!("Etc/UTC")
-          })
-
-          true
+          save_matched_file(episodic, id, filename)
 
         false ->
           false
@@ -553,6 +545,33 @@ defmodule Episodical.Model do
       _ ->
         false
     end
+  end
+
+  # Returns true once saved, or the reason the file couldn't be saved.
+  defp save_matched_file(episodic, episode_id, filename) do
+    episode =
+      Episodical.Model.get_episode!(episode_id)
+      |> Repo.preload(:file)
+
+    result =
+      Local.get_or_insert_file(%{
+        "name" => filename,
+        "episodic" => episodic,
+        "episode" => episode,
+        "path" => episodic.path,
+        "last_checked_at" => DateTime.now!("Etc/UTC")
+      })
+
+    case result do
+      {:ok, _file} ->
+        true
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        errors = Ecto.Changeset.traverse_errors(changeset, &elem(&1, 0))
+        {:error, "invalid file: #{inspect(errors)}"}
+    end
+  rescue
+    error -> {:error, Exception.message(error)}
   end
 
   defp parse_capture(matches, name) do

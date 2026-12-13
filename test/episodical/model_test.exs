@@ -730,6 +730,18 @@ defmodule Episodical.ModelTest do
       assert [] = Episodical.Local.list_files()
     end
 
+    test "reports a matching file that can't be saved", %{episodic: episodic} do
+      # An unsaved, invalid Path makes saving the file fail
+      episodic = %{episodic | path: %Episodical.Local.Path{name: "/media", should_auto_check: nil}}
+      matches = %{"season" => "1", "episode" => "1"}
+
+      assert {:error, reason} =
+               Model.file_find_matching_episode(episodic, matches, "Show.S01E01.mkv")
+
+      assert reason =~ "invalid file"
+      assert [] = Episodical.Local.list_files()
+    end
+
     test "does not raise when captures do not parse as integers", %{episodic: episodic} do
       matches = %{"season" => "one", "episode" => "1"}
 

@@ -208,20 +208,34 @@ defmodule Episodical.Local do
     end
   end
 
-  defp match_file_to_episode(episodic, file_match, files, count \\ 0)
-  defp match_file_to_episode(_, _, [], count), do: {:ok, count}
+  # Matches each file to an episode, counting the files saved and collecting
+  # the ones that matched but couldn't be saved, so a failure is reported
+  # rather than counted as a match.
+  defp match_file_to_episode(episodic, file_match, files) do
+    {count, failures} =
+      Enum.reduce(files, {0, []}, fn file, {count, failures} ->
+        # The filename pattern applies to the file's name only; the folders it
+        # sits in were already matched by the path layout. The full path is
+        # still what's stored, so same-named files in different folders differ.
+        matches = Regex.named_captures(file_match, Path.basename(file))
 
-  defp match_file_to_episode(episodic, file_match, [file | files], count) do
-    # The filename pattern applies to the file's name only; the folders it sits
-    # in were already matched by the path layout. The full path is still what's
-    # stored, so files with the same name in different folders stay distinct.
-    matches = Regex.named_captures(file_match, Path.basename(file))
+        case Model.file_find_matching_episode(episodic, matches, file) do
+          true -> {count + 1, failures}
+          {:error, reason} -> {count, [{file, reason} | failures]}
+          _no_match -> {count, failures}
+        end
+      end)
 
-    with true <- Model.file_find_matching_episode(episodic, matches, file) do
-      match_file_to_episode(episodic, file_match, files, count + 1)
-    else
-      _ ->
-        match_file_to_episode(episodic, file_match, files, count)
+    case Enum.reverse(failures) do
+      [] ->
+        {:ok, count}
+
+      [{file, reason} | _] = failures ->
+        Logger.error("Could not save #{length(failures)} matched file(s): #{inspect(failures)}")
+
+        {:error,
+         "#{count} matched file(s) saved, but #{length(failures)} couldn't be saved. " <>
+           "First failure, #{file}: #{reason}"}
     end
   end
 end
