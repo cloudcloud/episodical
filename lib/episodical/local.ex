@@ -5,6 +5,8 @@ defmodule Episodical.Local do
 
   import Ecto.Query, warn: false
 
+  require Logger
+
   alias Episodical.Repo
   alias Episodical.Local
   alias Episodical.Model
@@ -148,13 +150,25 @@ defmodule Episodical.Local do
     with {:ok, base_dir} <- fetch_base_dir(episodic),
          true <- File.dir?(base_dir),
          {:ok, layout} <- build_layout(episodic),
-         {:ok, files} <- Local.Path.find_matching_files(episodic.path, layout),
          {:ok, file_match} <- build_filename_pattern() do
+      log_scan_patterns(episodic, base_dir, layout, file_match)
+      {:ok, files} = Local.Path.find_matching_files(episodic.path, layout)
       match_file_to_episode(episodic, file_match, files)
     else
       {:error, reason} -> {:error, reason}
       false -> {:error, "Path is not a valid location."}
     end
+  end
+
+  # Records exactly what a scan looks for, which is the first thing to check
+  # when a scan matches fewer files than expected.
+  defp log_scan_patterns(episodic, base_dir, layout, file_match) do
+    folders = Enum.map_join(layout, " / ", &Regex.source/1)
+
+    Logger.info(
+      "Scanning #{base_dir} for \"#{episodic.title}\": " <>
+        "folders matching #{folders}, files matching #{Regex.source(file_match)}"
+    )
   end
 
   defp fetch_base_dir(%Model.Episodic{path: %Local.Path{name: name}}) when is_binary(name) do

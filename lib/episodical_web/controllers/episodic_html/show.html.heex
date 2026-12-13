@@ -44,13 +44,6 @@
     <.link href={~p"/episodics/#{@episodic.episodic}/refresh"}>
       <.button>Refresh content</.button>
     </.link>
-    <.link
-      :if={@episodic.episodic.path != nil}
-      href={~p"/episodics/#{@episodic.episodic}/scan"}
-      method="post"
-    >
-      <.button>Scan files</.button>
-    </.link>
   </:actions>
 </.header>
 
