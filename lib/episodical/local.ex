@@ -147,8 +147,8 @@ defmodule Episodical.Local do
   def discover_files(%Model.Episodic{} = episodic) do
     with {:ok, base_dir} <- fetch_base_dir(episodic),
          true <- File.dir?(base_dir),
-         {:ok, layout_regex} <- build_layout_regex(episodic),
-         {:ok, files} <- Local.Path.find_matching_files(episodic.path, layout_regex),
+         {:ok, layout} <- build_layout(episodic),
+         {:ok, files} <- Local.Path.find_matching_files(episodic.path, layout),
          {:ok, file_match} <- build_filename_pattern() do
       match_file_to_episode(episodic, file_match, files)
     else
@@ -165,12 +165,12 @@ defmodule Episodical.Local do
     {:error, "Episodic is not associated with a path."}
   end
 
-  defp build_layout_regex(episodic) do
+  defp build_layout(episodic) do
     config = Model.get_config_by_name!("episodic_path_layout")
 
     case Local.Path.use_path_layout(config, episodic) do
-      {:ok, regex} ->
-        {:ok, regex}
+      {:ok, layout} ->
+        {:ok, layout}
 
       {:error, reason} ->
         {:error, "Invalid episodic_path_layout configuration: #{inspect(reason)}"}

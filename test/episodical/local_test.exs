@@ -85,27 +85,27 @@ defmodule Episodical.LocalTest do
       [
         %{
           opt: ":upper_word_title/:upper_word_season/:files",
-          result: ~r/Some Title\/Season \d+\/(.+)/
+          result: [~r/^Some\ Title$/, ~r/^Season \d+$/, ~r/^(.+)$/]
         },
         %{
           opt: ":lower_word_title/:upper_word_season/:files",
-          result: ~r/some title\/Season \d+\/(.+)/
+          result: [~r/^some\ title$/, ~r/^Season \d+$/, ~r/^(.+)$/]
         },
         %{
           opt: ":upper_snake_word_title/:numerical_season/:files",
-          result: ~r/Some_Title\/\d+\/(.+)/
+          result: [~r/^Some_Title$/, ~r/^\d+$/, ~r/^(.+)$/]
         },
         %{
           opt: ":lower_snake_word_title/:numerical_prefix_season/:files",
-          result: ~r/some_title\/\d+\/(.+)/
+          result: [~r/^some_title$/, ~r/^\d+$/, ~r/^(.+)$/]
         },
         %{
           opt: ":upper_camel_word_title/:numerical_season/:files",
-          result: ~r/Some-Title\/\d+\/(.+)/
+          result: [~r/^Some\-Title$/, ~r/^\d+$/, ~r/^(.+)$/]
         },
         %{
           opt: ":lower_camel_word_title/:upper_word_season/:files",
-          result: ~r/some-title\/Season \d+\/(.+)/
+          result: [~r/^some\-title$/, ~r/^Season \d+$/, ~r/^(.+)$/]
         }
       ]
       |> Enum.each(fn entry ->
@@ -114,10 +114,27 @@ defmodule Episodical.LocalTest do
       end)
     end
 
+    test "use_path_layout/2 matches punctuation in titles literally" do
+      episodic = episodic_fixture(%{title: "What If...? (2021)"})
+      config = %Episodical.Model.Config{value: ":upper_word_title/:upper_word_season/:files"}
+
+      assert {:ok, [title, _season, _files]} = Path.use_path_layout(config, episodic)
+      assert Regex.match?(title, "What If...? (2021)")
+      refute Regex.match?(title, "What If (2021)")
+      refute Regex.match?(title, "What If...? (2021) Extras")
+    end
+
+    test "use_path_layout/2 returns an error for an invalid layout" do
+      episodic = episodic_fixture()
+
+      assert {:error, _} = Path.use_path_layout(%Episodical.Model.Config{value: "(["}, episodic)
+      assert {:error, :empty_layout} = Path.use_path_layout(%Episodical.Model.Config{value: "/"}, episodic)
+    end
+
     test "find_matching_files/2 will find some files that match a given pattern" do
       path = path_fixture(%{name: "test/test_data/"})
 
-      assert Path.find_matching_files(path, ~r/Episodic\/Season 1\/(.+)/) ==
+      assert Path.find_matching_files(path, [~r/^Episodic$/, ~r/^Season 1$/, ~r/^(.+)$/]) ==
                {:ok,
                 [
                   "#{path.name}Episodic/Season 1/Episodic.S01E01.mkv",
@@ -128,19 +145,58 @@ defmodule Episodical.LocalTest do
     test "find_matching_files/2 will not find non-matching files" do
       path = path_fixture(%{name: "test/test_data/"})
 
-      assert Path.find_matching_files(path, ~r/Some Ep\/Season 1\/(.+)/) == {:ok, []}
+      assert Path.find_matching_files(path, [~r/^Some Ep$/, ~r/^Season 1$/, ~r/^(.+)$/]) ==
+               {:ok, []}
     end
 
     test "find_matching_files/2 will return symlinks if found" do
       path = path_fixture(%{name: "test/test_data/"})
 
-      assert Path.find_matching_files(path, ~r/Other Ep\/Season 1\/(.+)/) ==
+      assert Path.find_matching_files(path, [~r/^Other Ep$/, ~r/^Season 1$/, ~r/^(.+)$/]) ==
                {:ok,
                 [
                   "#{path.name}Other Ep/Season 1/Other.Ep.S01E01.mkv",
                   "#{path.name}Other Ep/Season 1/Other.Ep.S01E02.mkv",
                   "#{path.name}Other Ep/Season 1/Other.Ep.S01E03.mkv"
                 ]}
+    end
+
+    test "find_matching_files/2 finds files across every matching season folder" do
+      path = path_fixture(%{name: "test/test_data/"})
+
+      assert {:ok, files} =
+               Path.find_matching_files(path, [~r/^Episodic$/, ~r/^Season \d+$/, ~r/^(.+)$/])
+
+      assert files == [
+               "#{path.name}Episodic/Season 1/Episodic.S01E01.mkv",
+               "#{path.name}Episodic/Season 1/Episodic.S01E02.avi",
+               "#{path.name}Episodic/Season 2/Episodic.S02E01.mkv"
+             ]
+    end
+
+    @tag :tmp_dir
+    test "find_matching_files/2 only opens folders that match the layout", %{tmp_dir: tmp_dir} do
+      season = Elixir.Path.join([tmp_dir, "Show", "Season 1"])
+      File.mkdir_p!(season)
+      File.write!(Elixir.Path.join(season, "Show.S01E01.mkv"), "")
+      # Folders in a season aren't files, and aren't descended into
+      File.mkdir_p!(Elixir.Path.join([season, "Extras"]))
+
+      # Another series the walk must never open
+      other = Elixir.Path.join(tmp_dir, "Other Show")
+      File.mkdir_p!(other)
+      File.chmod!(other, 0o000)
+      on_exit(fn -> File.chmod(other, 0o755) end)
+
+      path = path_fixture(%{name: tmp_dir})
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert Path.find_matching_files(path, [~r/^Show$/, ~r/^Season \d+$/, ~r/^(.+)$/]) ==
+                   {:ok, [Elixir.Path.join(season, "Show.S01E01.mkv")]}
+        end)
+
+      refute log =~ "Other Show"
     end
   end
 
