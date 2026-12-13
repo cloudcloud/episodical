@@ -683,6 +683,31 @@ defmodule EpisodicalWeb.CoreComponents do
     """
   end
 
+  @doc """
+  Renders a boolean as a green tick or a red cross, with a label for screen
+  readers and as a tooltip.
+
+  ## Examples
+
+      <.boolean_icon value={@path.should_auto_check} true_label="Checked" false_label="Not checked" />
+  """
+  attr :value, :boolean, required: true
+  attr :true_label, :string, default: "Yes"
+  attr :false_label, :string, default: "No"
+
+  def boolean_icon(assigns) do
+    label = if assigns.value, do: assigns.true_label, else: assigns.false_label
+    assigns = assign(assigns, :label, label)
+
+    ~H"""
+    <span class="inline-flex align-middle" title={@label}>
+      <Heroicons.icon :if={@value} name="check" class="h-5 w-5 text-emerald-700" />
+      <Heroicons.icon :if={!@value} name="x-mark" class="h-5 w-5 text-rose-700" />
+      <span class="sr-only">{@label}</span>
+    </span>
+    """
+  end
+
   def just_date(datetime) do
     if datetime != nil do
       DateTime.to_date(datetime)

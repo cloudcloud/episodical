@@ -101,6 +101,17 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       assert response =~ ~r/0\s*\/\s*2/
     end
 
+    test "shows auto-check as an icon rather than true or false", %{conn: conn} do
+      episodic_fixture(%{title: "Checked", should_auto_check: true})
+      episodic_fixture(%{title: "Unchecked", should_auto_check: false})
+
+      response = conn |> get(~p"/episodics") |> html_response(200)
+
+      assert response =~ ~s(title="Auto-check on")
+      assert response =~ ~s(title="Auto-check off")
+      refute response =~ ~r/>\s*(true|false)\s*</
+    end
+
     test "has a working delete link", %{conn: conn} do
       episodic = episodic_fixture()
 

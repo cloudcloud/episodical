@@ -12,6 +12,16 @@ defmodule EpisodicalWeb.PathsControllerTest do
       conn = get(conn, ~p"/paths")
       assert html_response(conn, 200) =~ "Listing Paths"
     end
+
+    test "shows auto-check as an icon", %{conn: conn} do
+      path_fixture(%{name: "/media/checked", should_auto_check: true})
+      path_fixture(%{name: "/media/unchecked", should_auto_check: false})
+
+      response = conn |> get(~p"/paths") |> html_response(200)
+
+      assert response =~ ~s(title="Auto-check on")
+      assert response =~ ~s(title="Auto-check off")
+    end
   end
 
   describe "new path" do

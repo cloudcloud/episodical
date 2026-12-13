@@ -12,7 +12,13 @@
   <:col :let={artist} label="Formed year">{artist.formed_year}</:col>
   <:col :let={artist} label="Base location">{artist.base_location}</:col>
   <:col :let={artist} label="Last checked at">{artist.last_checked_at}</:col>
-  <:col :let={artist} label="Should auto check">{artist.should_auto_check}</:col>
+  <:col :let={artist} label="Should auto check">
+    <.boolean_icon
+      value={artist.should_auto_check}
+      true_label="Auto-check on"
+      false_label="Auto-check off"
+    />
+  </:col>
   <:action :let={artist}>
     <div class="sr-only">
       <.link navigate={~p"/artists/#{artist}"}>Show</.link>

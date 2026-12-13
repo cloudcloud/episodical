@@ -10,7 +10,13 @@
 <.table id="paths" rows={@paths} row_click={&JS.navigate(~p"/paths/#{&1}")}>
   <:col :let={path} label="Name"><b>{path.name}</b></:col>
   <:col :let={path} label="Last Checked At">{path.last_checked_at}</:col>
-  <:col :let={path} label="Should Auto Check?">{path.should_auto_check}</:col>
+  <:col :let={path} label="Should Auto Check?">
+    <.boolean_icon
+      value={path.should_auto_check}
+      true_label="Auto-check on"
+      false_label="Auto-check off"
+    />
+  </:col>
   <:action :let={path}>
     <div class="sr-only">
       <.link navigate={~p"/paths/#{path}"}>Show</.link>

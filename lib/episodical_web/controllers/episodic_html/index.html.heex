@@ -34,7 +34,11 @@
     {episodic.file_count} / {episodic.episode_count}
   </:col>
   <:col :let={episodic} label="Auto-check?" sort_field="should_auto_check">
-    {episodic.should_auto_check}
+    <.boolean_icon
+      value={episodic.should_auto_check}
+      true_label="Auto-check on"
+      false_label="Auto-check off"
+    />
   </:col>
   <:action :let={episodic}>
     <div class="sr-only">
