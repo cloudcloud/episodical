@@ -1,0 +1,25 @@
+<.header>
+  Audit
+  <:subtitle>Actions recorded by Episodical, newest first.</:subtitle>
+</.header>
+
+<p :if={@logs == []} class="mt-6 text-sm text-zinc-400">
+  No audit actions have been recorded yet.
+</p>
+
+<.table :if={@logs != []} id="audit-logs" rows={@logs}>
+  <:col :let={log} label="When" class="date whitespace-nowrap">
+    {format_timestamp(log.inserted_at)}
+  </:col>
+  <:col :let={log} label="Action">{log.action_taken}</:col>
+  <:col :let={log} label="Entity">
+    <.entity log={log} episodics={@episodics} />
+  </:col>
+  <:col :let={log} label="Result">
+    <.pill_box :if={log.was_success} text="Success" colour="green" />
+    <.pill_box :if={!log.was_success} text="Failed" colour="red" />
+  </:col>
+  <:col :let={log} label="Details">
+    <span class="break-all font-mono text-xs">{log.debug}</span>
+  </:col>
+</.table>

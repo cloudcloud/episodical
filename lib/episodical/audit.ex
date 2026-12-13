@@ -9,7 +9,7 @@ defmodule Episodical.Audit do
   alias Episodical.Audit.Log
 
   @doc """
-  Returns the list of logs.
+  Returns the list of logs, newest first.
 
   ## Examples
 
@@ -18,7 +18,9 @@ defmodule Episodical.Audit do
 
   """
   def list_logs do
-    Repo.all(Log)
+    Log
+    |> order_by([l], desc: l.inserted_at, desc: l.id)
+    |> Repo.all()
   end
 
   @doc """
