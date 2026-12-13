@@ -199,12 +199,9 @@ defmodule Episodical.Local do
       Model.get_config_by_name!("episodic_filename_pattern")
       |> Map.fetch!(:value)
 
-    case Regex.compile(pattern) do
-      {:ok, regex} ->
-        {:ok, regex}
-
-      {:error, reason} ->
-        {:error, "Invalid episodic_filename_pattern configuration: #{inspect(reason)}"}
+    case Model.Config.filename_pattern_problem(pattern) do
+      nil -> {:ok, Regex.compile!(pattern)}
+      problem -> {:error, "Invalid episodic_filename_pattern configuration: it #{problem}"}
     end
   end
 

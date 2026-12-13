@@ -681,6 +681,27 @@ defmodule Episodical.ModelTest do
       assert Model.metadata_language() == nil
     end
 
+    test "update_config/2 only accepts a filename pattern with named groups" do
+      config = config_fixture(:episodic_filename_pattern)
+      named = ".+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)"
+
+      assert {:ok, %Config{value: ^named}} = Model.update_config(config, %{value: named})
+
+      assert {:error, changeset} =
+               Model.update_config(config, %{value: ".+\\.S(\\d+)E(\\d+)\\.([a-z0-9]+)"})
+
+      assert %{value: [message]} = errors_on(changeset)
+      assert message =~ "must have named episode and season group(s)"
+
+      assert {:error, changeset} = Model.update_config(config, %{value: "(?<season>"})
+      assert %{value: ["is not a valid regex: " <> _]} = errors_on(changeset)
+    end
+
+    test "Config.filename_pattern_problem/1 names what's missing" do
+      assert Config.filename_pattern_problem("S(?<season>\\d+)E(?<episode>\\d+)") == nil
+      assert Config.filename_pattern_problem("S(?<season>\\d+)E(\\d+)") =~ "named episode group"
+    end
+
     test "update_config/2 only accepts a language code for the language" do
       config = config_fixture(:episodical_language)
 
