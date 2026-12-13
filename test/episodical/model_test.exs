@@ -752,14 +752,16 @@ defmodule Episodical.ModelTest do
     end
 
     test "reports a matching file that can't be saved", %{episodic: episodic} do
-      # An unsaved, invalid Path makes saving the file fail
-      episodic = %{episodic | path: %Episodical.Local.Path{name: "/media", should_auto_check: nil}}
+      # Episodes whose ids don't exist in the database make the save fail
+      # after the match, the way a real problem would
+      missing_episodes = Enum.map(episodic.episodes, &%{&1 | id: Ecto.UUID.generate()})
+      episodic = %{episodic | episodes: missing_episodes}
       matches = %{"season" => "1", "episode" => "1"}
 
       assert {:error, reason} =
                Model.file_find_matching_episode(episodic, matches, "Show.S01E01.mkv")
 
-      assert reason =~ "invalid file"
+      assert reason =~ "expected at least one result"
       assert [] = Episodical.Local.list_files()
     end
 

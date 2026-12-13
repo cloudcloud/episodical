@@ -365,14 +365,16 @@ defmodule Episodical.LocalTest do
     end
 
     test "reports files that match but can't be saved, instead of counting them" do
+      path = path_fixture(%{name: "test/test_data/"})
       episodic = episodic_fixture(%{title: "Episodic"})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
       episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
 
-      # An unsaved, invalid Path at the right location makes every save fail
-      episodic =
-        episodic
-        |> Episodical.Repo.preload([:episodes])
-        |> Map.put(:path, %Episodical.Local.Path{name: "test/test_data/", should_auto_check: nil})
+      # Episodes whose ids don't exist in the database make every save fail
+      # after the match, the way a real problem would
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+      missing_episodes = Enum.map(episodic.episodes, &%{&1 | id: Ecto.UUID.generate()})
+      episodic = %{episodic | episodes: missing_episodes}
 
       assert {:error, reason} = Local.discover_files(episodic)
       assert reason =~ "0 matched file(s) saved, but 1 couldn't be saved"
