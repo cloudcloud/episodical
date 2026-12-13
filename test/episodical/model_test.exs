@@ -91,7 +91,7 @@ defmodule Episodical.ModelTest do
       {:ok, _} = Model.update_episodic(episodic, %{"path" => path.id})
       assert Model.get_episodic!(episodic.id).path_id == path.id
 
-      {:ok, _} = Model.update_episodic(episodic, %{"path" => ""})
+      {:ok, _} = Model.update_episodic(Model.get_episodic!(episodic.id), %{"path" => ""})
       assert Model.get_episodic!(episodic.id).path_id == nil
     end
 
