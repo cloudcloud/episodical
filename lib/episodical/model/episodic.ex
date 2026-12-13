@@ -67,6 +67,7 @@ defmodule Episodical.Model.Episodic do
       :last_checked_at,
       :should_auto_check,
       :provider_id,
+      :path_id,
       :external_id,
       :image,
       :overview,

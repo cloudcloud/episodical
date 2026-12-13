@@ -10,7 +10,7 @@ defmodule Episodical.Local.Path do
           last_checked_at: DateTime.t(),
           should_auto_check: bool(),
           files: list(Episodical.Local.File.t()),
-          episodic: Episodical.Model.Episodic.t(),
+          episodics: list(Episodical.Model.Episodic.t()),
           inserted_at: DateTime.t(),
           updated_at: DateTime.t()
         }
@@ -23,7 +23,7 @@ defmodule Episodical.Local.Path do
     field :should_auto_check, :boolean, default: false
 
     has_many :files, Episodical.Local.File
-    has_many :episodic, Episodical.Model.Episodic
+    has_many :episodics, Episodical.Model.Episodic
 
     timestamps(type: :utc_datetime)
   end
