@@ -229,19 +229,38 @@ defmodule Episodical.LocalTest do
     end
 
     test "get_or_insert_file/1 preserves the original inserted_at on conflict" do
-      file =
-        file_fixture(%{name: "rescan-name.mkv"})
-        |> Ecto.Changeset.change(inserted_at: ~U[2025-01-01 00:00:00Z])
-        |> Episodical.Repo.update!()
+      episode = episode_fixture()
+
+      {:ok, file} = Local.get_or_insert_file(%{"name" => "rescan-name.mkv", "episode" => episode})
+
+      file
+      |> Ecto.Changeset.change(inserted_at: ~U[2025-01-01 00:00:00Z])
+      |> Episodical.Repo.update!()
 
       {:ok, _} =
         Local.get_or_insert_file(%{
           "name" => "rescan-name.mkv",
+          "episode" => episode,
           "last_checked_at" => DateTime.now!("Etc/UTC")
         })
 
-      reloaded = Local.get_file!(file.id)
+      assert [reloaded] = Local.list_files()
+      assert reloaded.id == file.id
       assert reloaded.inserted_at == ~U[2025-01-01 00:00:00Z]
+    end
+
+    test "get_or_insert_file/1 keeps a row per episode for the same file" do
+      first = episode_fixture(%{index: 1})
+      second = episode_fixture(%{index: 2})
+
+      for episode <- [first, second, first] do
+        {:ok, _} =
+          Local.get_or_insert_file(%{"name" => "Show.S01E01E02.mkv", "episode" => episode})
+      end
+
+      files = Local.list_files()
+      assert length(files) == 2
+      assert files |> Enum.map(& &1.episode_id) |> Enum.sort() == Enum.sort([first.id, second.id])
     end
 
     test "create_file/1 with invalid data returns error changeset" do
@@ -380,6 +399,43 @@ defmodule Episodical.LocalTest do
       assert reason =~ "0 matched file(s) saved, but 1 couldn't be saved"
       assert reason =~ "Episodic.S01E01.mkv"
       assert [] = Local.list_files()
+    end
+
+    @tag :tmp_dir
+    test "links a file covering several episodes to each of them", %{tmp_dir: tmp_dir} do
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      config_fixture(:episodic_path_layout)
+
+      config_fixture(:episodic_filename_pattern, %{
+        value: ".+\\.S(?<season>\\d+)(?<episode>(?:E\\d+)+)\\.([a-z0-9]+)"
+      })
+
+      season = Elixir.Path.join([tmp_dir, "Show", "Season 1"])
+      File.mkdir_p!(season)
+      File.write!(Elixir.Path.join(season, "Show.S01E01E02.mkv"), "")
+      File.write!(Elixir.Path.join(season, "Show.S01E03.mkv"), "")
+
+      path = path_fixture(%{name: tmp_dir})
+      episodic = episodic_fixture(%{title: "Show"})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      episodes =
+        for index <- 1..3,
+            do: episode_fixture(%{season: 1, index: index, episodic_id: episodic.id})
+
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+
+      # Two files found, covering three episodes
+      assert {:ok, 2} = Local.discover_files(episodic)
+
+      linked =
+        Map.new(Local.list_files(), &{&1.episode_id, Elixir.Path.basename(&1.name)})
+
+      assert linked == %{
+               Enum.at(episodes, 0).id => "Show.S01E01E02.mkv",
+               Enum.at(episodes, 1).id => "Show.S01E01E02.mkv",
+               Enum.at(episodes, 2).id => "Show.S01E03.mkv"
+             }
     end
 
     test "returns an error when the episodic has no path associated" do

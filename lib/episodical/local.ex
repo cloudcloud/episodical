@@ -99,13 +99,18 @@ defmodule Episodical.Local do
     |> Repo.insert()
   end
 
-  @spec get_or_insert_file(map) :: Local.File.t()
+  @doc """
+  Saves a file against an episode, updating the existing row for that file name
+  and episode if there is one. A file covering several episodes has a row for
+  each of them.
+  """
+  @spec get_or_insert_file(map) :: {:ok, Local.File.t()} | {:error, Ecto.Changeset.t()}
   def get_or_insert_file(attrs) do
     %Local.File{}
     |> Local.File.changeset(attrs)
     |> Repo.insert(
       on_conflict: {:replace_all_except, [:id, :inserted_at]},
-      conflict_target: [:name],
+      conflict_target: [:name, :episode_id],
       returning: true
     )
   end

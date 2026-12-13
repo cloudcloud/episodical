@@ -697,6 +697,18 @@ defmodule Episodical.ModelTest do
       assert %{value: ["is not a valid regex: " <> _]} = errors_on(changeset)
     end
 
+    test "the default filename pattern captures every episode of a multi-episode file" do
+      pattern = ".+\\.S(?<season>\\d+)(?<episode>(?:E\\d+)+)\\.([a-z0-9]+)"
+
+      assert Config.filename_pattern_problem(pattern) == nil
+
+      assert %{"season" => "01", "episode" => "E02E03E04"} =
+               Regex.named_captures(Regex.compile!(pattern), "The.Bear.S01E02E03E04.mkv")
+
+      assert %{"season" => "01", "episode" => "E05"} =
+               Regex.named_captures(Regex.compile!(pattern), "The.Bear.S01E05.mkv")
+    end
+
     test "Config.filename_pattern_problem/1 names what's missing" do
       assert Config.filename_pattern_problem("S(?<season>\\d+)E(?<episode>\\d+)") == nil
       assert Config.filename_pattern_problem("S(?<season>\\d+)E(\\d+)") =~ "named episode group"
@@ -733,6 +745,28 @@ defmodule Episodical.ModelTest do
       assert file.name == "Show.S01E01.mkv"
       assert file.episodic_id == episodic.id
       assert file.episode_id == episode.id
+    end
+
+    test "links a file covering several episodes to each one",
+         %{episodic: episodic, episode: episode, episode_two: episode_two} do
+      matches = %{"season" => "1", "episode" => "E01E02"}
+
+      assert Model.file_find_matching_episode(episodic, matches, "Show.S01E01E02.mkv")
+
+      files = Episodical.Local.list_files()
+      assert Enum.all?(files, &(&1.name == "Show.S01E01E02.mkv"))
+      linked = files |> Enum.map(& &1.episode_id) |> Enum.sort()
+      assert linked == Enum.sort([episode.id, episode_two.id])
+    end
+
+    test "links the known episodes of a multi-episode file and skips the rest",
+         %{episodic: episodic, episode_two: episode_two} do
+      # Season 1 only has episodes 1 and 2
+      matches = %{"season" => "1", "episode" => "E02E03"}
+
+      assert Model.file_find_matching_episode(episodic, matches, "Show.S01E02E03.mkv")
+      assert [%{episode_id: id}] = Episodical.Local.list_files()
+      assert id == episode_two.id
     end
 
     test "does not link a file when no episode matches the captures", %{episodic: episodic} do

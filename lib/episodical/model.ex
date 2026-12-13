@@ -521,7 +521,11 @@ defmodule Episodical.Model do
   Given a list of found files that match the particular Episodic pattern, look for a known
   episode that matches the specific pattern.
 
-  Returns `true` when the file is saved against its episode, `false` when no
+  The `episode` capture may hold several episode numbers, such as `E02E03E04`
+  for a file covering three episodes; the file is saved against each episode
+  that exists.
+
+  Returns `true` when the file is saved against its episode(s), `false` when no
   episode matches, and `{:error, reason}` when a matching file can't be saved.
 
   The filename pattern is expected to provide named capture groups `season` and
@@ -533,19 +537,35 @@ defmodule Episodical.Model do
           boolean() | {:error, String.t()}
   def file_find_matching_episode(episodic, matches, filename) do
     with {:ok, season} <- parse_capture(matches, "season"),
-         {:ok, episode_number} <- parse_capture(matches, "episode") do
-      case file_matching_episode(episodic.episodes, season, episode_number) do
-        {:ok, id} ->
-          save_matched_file(episodic, id, filename)
+         [_ | _] = numbers <- episode_numbers(matches) do
+      # A file covering several episodes (S01E02E03) is saved against each one
+      # that's known. Unknown numbers are skipped.
+      results =
+        for number <- numbers,
+            {:ok, id} <- [file_matching_episode(episodic.episodes, season, number)],
+            do: save_matched_file(episodic, id, filename)
 
-        false ->
-          false
+      cond do
+        results == [] -> false
+        error = Enum.find(results, &match?({:error, _}, &1)) -> error
+        true -> true
       end
     else
       _ ->
         false
     end
   end
+
+  # Every episode number in the `episode` capture, in order and without
+  # repeats: "02" gives [2], and "E02E03E04" gives [2, 3, 4].
+  defp episode_numbers(%{"episode" => value}) when is_binary(value) do
+    ~r/\d+/
+    |> Regex.scan(value)
+    |> Enum.map(fn [digits] -> String.to_integer(digits) end)
+    |> Enum.uniq()
+  end
+
+  defp episode_numbers(_matches), do: []
 
   # Returns true once saved, or the reason the file couldn't be saved.
   defp save_matched_file(episodic, episode_id, filename) do
