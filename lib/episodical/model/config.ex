@@ -26,5 +26,17 @@ defmodule Episodical.Model.Config do
     artist
     |> cast(attrs, [:name, :value, :is_active])
     |> validate_required([:name, :value])
+    |> validate_language()
+  end
+
+  # The language is used in TheTVDB API paths, so only allow a plain code.
+  defp validate_language(changeset) do
+    if get_field(changeset, :name) == "episodical_language" do
+      validate_format(changeset, :value, ~r/^\s*[a-zA-Z]{2,8}\s*$/,
+        message: "must be a TheTVDB language code, such as eng or jpn"
+      )
+    else
+      changeset
+    end
   end
 end

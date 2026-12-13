@@ -25,6 +25,63 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
     end
   end
 
+  describe "with a metadata language configured" do
+    test "stores the translated overview and episode titles, keeping watched state" do
+      Repo.delete_all(Config)
+      Repo.insert!(%Config{name: "episodical_language", value: "jpn", is_active: true})
+
+      token = token_fixture()
+      episodic = episodic_fixture(provider_id: token.provider_id, external_id: "777")
+
+      # An episode that's already stored and watched (external_id isn't castable)
+      episode_fixture(%{title: "Old title", is_watched: true, episodic_id: episodic.id})
+      |> Ecto.Changeset.change(external_id: "777.1")
+      |> Repo.update!()
+
+      api = "https://api4.thetvdb.com/v4/series/777"
+
+      stub_get("#{api}/extended?meta=episodes&short=true", %{
+        status: "success",
+        data: %{
+          id: 777,
+          remoteIds: [%{sourceName: "IMDB", id: "tt777"}],
+          image: "https://example.com/777.png",
+          status: %{name: "continuing"},
+          nextAired: "",
+          overview: "Original overview",
+          originalLanguage: "eng",
+          overviewTranslations: ["eng", "jpn"],
+          genres: [],
+          episodes: [
+            %{id: 1, name: "Pilot", overview: "First", seasonNumber: 1, number: 1, aired: "2020-01-01"},
+            %{id: 2, name: "Second", overview: "Next", seasonNumber: 1, number: 2, aired: "2020-01-08"}
+          ]
+        }
+      })
+
+      stub_get("#{api}/translations/jpn", %{
+        status: "success",
+        data: %{language: "jpn", overview: "日本語の概要"}
+      })
+
+      stub_get("#{api}/episodes/default/jpn?page=0", %{
+        status: "success",
+        data: %{episodes: [%{id: 1, name: "パイロット", overview: "最初"}]},
+        links: %{next: nil}
+      })
+
+      assert {:ok, _episodic, []} = EpisodicalUpdate.perform(%{"id" => episodic.id})
+
+      episodic = Episodical.Model.get_episodic!(episodic.id) |> Repo.preload(:episodes)
+      assert episodic.overview == "日本語の概要"
+
+      episodes = Map.new(episodic.episodes, &{&1.external_id, &1})
+
+      assert %{title: "パイロット", overview: "最初", is_watched: true} = episodes["777.1"]
+      assert %{title: "Second", overview: "Next"} = episodes["777.2"]
+    end
+  end
+
   describe "with an unsupported provider" do
     test "raises a descriptive error instead of crashing opaquely" do
       provider = provider_fixture(service_type: "otherservice")
@@ -80,6 +137,14 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
       assert log.was_success == false
       assert log.debug =~ ":timeout"
     end
+  end
+
+  defp stub_get(url, body) do
+    RequestStub.set_response(
+      :get,
+      url,
+      {:ok, %{status_code: 200, body: Jason.encode!(body)}}
+    )
   end
 
   defp setup_data(_) do

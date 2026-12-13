@@ -452,6 +452,33 @@ defmodule Episodical.Model do
   def get_config_by_name!(name), do: Repo.get_by!(Config, name: name)
 
   @doc """
+  The TheTVDB language code that Episodic metadata should be loaded in, from
+  the `episodical_language` config. Returns `nil` when that config is missing
+  or inactive, meaning each series keeps its original language.
+  """
+  @spec metadata_language() :: String.t() | nil
+  def metadata_language do
+    config =
+      from(c in Config,
+        where: c.name == "episodical_language",
+        order_by: [desc: c.updated_at],
+        limit: 1
+      )
+      |> Repo.one()
+
+    case config do
+      %Config{is_active: true, value: value} when is_binary(value) ->
+        case value |> String.trim() |> String.downcase() do
+          "" -> nil
+          language -> language
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  @doc """
   Retrieve a single Config based on the visible name, or `nil` when absent.
   """
   @spec get_config_by_name(String.t()) :: Config.t() | nil

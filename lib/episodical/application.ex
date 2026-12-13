@@ -35,5 +35,10 @@ defmodule Episodical.Application do
     :ok
   end
 
-  def version, do: "0.1.1"
+  # Read from mix.exs at compile time, so the release version only needs
+  # changing in one place (and still works in a release, where Mix isn't
+  # available at runtime).
+  @version Mix.Project.config()[:version]
+
+  def version, do: @version
 end

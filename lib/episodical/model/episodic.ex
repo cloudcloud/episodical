@@ -183,11 +183,14 @@ defmodule Episodical.Model.Episodic do
         |> Map.put_new(:updated_at, {:placeholder, :timestamp})
       end)
 
+    # Refresh the fields that come from the provider (so changes such as a new
+    # metadata language reach existing episodes), but keep the watched state.
     Repo.insert_all(
       Episode,
       maps,
       placeholders: placeholders,
-      on_conflict: :nothing
+      on_conflict: {:replace, [:title, :overview, :season, :index, :released_at, :updated_at]},
+      conflict_target: [:external_id]
     )
 
     Repo.all(from t in Episode, where: t.external_id in ^episode_list)
