@@ -6,6 +6,7 @@ defmodule Episodical.ModelTest do
   describe "episodics" do
     alias Episodical.Model.Episodic
 
+    import Episodical.LocalFixtures
     import Episodical.ModelFixtures
 
     @invalid_attrs %{
@@ -81,6 +82,41 @@ defmodule Episodical.ModelTest do
       episodic = episodic_fixture()
       assert {:error, %Ecto.Changeset{}} = Model.update_episodic(episodic, @invalid_attrs)
       assert episodic == Model.get_episodic!(episodic.id)
+    end
+
+    test "update_episodic/2 detaches the path when an empty path is given" do
+      path = path_fixture()
+      episodic = episodic_fixture()
+
+      {:ok, _} = Model.update_episodic(episodic, %{"path" => path.id})
+      assert Model.get_episodic!(episodic.id).path_id == path.id
+
+      {:ok, _} = Model.update_episodic(Model.get_episodic!(episodic.id), %{"path" => ""})
+      assert Model.get_episodic!(episodic.id).path_id == nil
+    end
+
+    test "update_episodic/2 leaves the path association untouched when no path is given" do
+      path = path_fixture()
+      episodic = episodic_fixture()
+
+      {:ok, _} = Model.update_episodic(episodic, %{"path" => path.id})
+      {:ok, _} = Model.update_episodic(episodic, %{"title" => "some updated title"})
+
+      assert Model.get_episodic!(episodic.id).path_id == path.id
+    end
+
+    test "update_episodic/2 applies other attrs when associating a path" do
+      path = path_fixture()
+      episodic = episodic_fixture()
+
+      {:ok, _} =
+        Model.update_episodic(episodic, %{
+          "path" => path.id,
+          "title" => "some updated title"
+        })
+
+      assert Model.get_episodic!(episodic.id).title == "some updated title"
+      assert Model.get_episodic!(episodic.id).path_id == path.id
     end
 
     test "delete_episodic/1 deletes the episodic" do

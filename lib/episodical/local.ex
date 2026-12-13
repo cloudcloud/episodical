@@ -93,7 +93,7 @@ defmodule Episodical.Local do
     %Local.File{}
     |> Local.File.changeset(attrs)
     |> Repo.insert(
-      on_conflict: {:replace_all_except, [:id, :created_at]},
+      on_conflict: {:replace_all_except, [:id, :inserted_at]},
       conflict_target: [:name],
       returning: true
     )

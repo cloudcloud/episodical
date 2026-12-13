@@ -163,6 +163,22 @@ defmodule Episodical.LocalTest do
       assert file.last_checked_at == ~U[2025-02-07 22:58:00.000000Z]
     end
 
+    test "get_or_insert_file/1 preserves the original inserted_at on conflict" do
+      file =
+        file_fixture(%{name: "rescan-name.mkv"})
+        |> Ecto.Changeset.change(inserted_at: ~U[2025-01-01 00:00:00Z])
+        |> Episodical.Repo.update!()
+
+      {:ok, _} =
+        Local.get_or_insert_file(%{
+          "name" => "rescan-name.mkv",
+          "last_checked_at" => DateTime.now!("Etc/UTC")
+        })
+
+      reloaded = Local.get_file!(file.id)
+      assert reloaded.inserted_at == ~U[2025-01-01 00:00:00Z]
+    end
+
     test "create_file/1 with invalid data returns error changeset" do
       assert {:error, %Ecto.Changeset{}} = Local.create_file(@invalid_attrs)
     end
