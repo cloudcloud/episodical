@@ -140,6 +140,9 @@ defmodule Episodical.Local do
   Takes an episodic with an associated path and discovers the files on disk that
   belong to it, linking each found file to its episode.
 
+  Folders are found with the `episodic_path_layout` config, and each file's name
+  (without its folders) is matched against `episodic_filename_pattern`.
+
   Returns `{:ok, count}` where count is the number of files matched to known
   episodes, or `{:error, reason}` when discovery cannot proceed: no usable path
   associated, the path location does not exist, or a configured pattern is not a
@@ -209,7 +212,10 @@ defmodule Episodical.Local do
   defp match_file_to_episode(_, _, [], count), do: {:ok, count}
 
   defp match_file_to_episode(episodic, file_match, [file | files], count) do
-    matches = Regex.named_captures(file_match, file)
+    # The filename pattern applies to the file's name only; the folders it sits
+    # in were already matched by the path layout. The full path is still what's
+    # stored, so files with the same name in different folders stay distinct.
+    matches = Regex.named_captures(file_match, Path.basename(file))
 
     with true <- Model.file_find_matching_episode(episodic, matches, file) do
       match_file_to_episode(episodic, file_match, files, count + 1)

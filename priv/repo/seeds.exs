@@ -10,9 +10,10 @@ config = [
     is_active: true
   },
   %{
-    # The filename pattern must expose named capture groups `season` and
-    # `episode`; Episodical.Model.file_find_matching_episode/3 uses them to
-    # map found files onto known episodes.
+    # The filename pattern is matched against each file's name (without its
+    # folders) and must expose named capture groups `season` and `episode`;
+    # Episodical.Model.file_find_matching_episode/3 uses them to map found
+    # files onto known episodes.
     name: "episodic_filename_pattern",
     value: ".+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)",
     is_active: true

@@ -339,6 +339,31 @@ defmodule Episodical.LocalTest do
       assert Enum.all?(files, &(&1.episode_id != nil))
     end
 
+    test "matches the filename pattern against file names, not full paths" do
+      # Anchored to the start of the name, which a full path would never match
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      config_fixture(:episodic_path_layout)
+
+      config_fixture(:episodic_filename_pattern, %{
+        value: "^Episodic\\.S(?<season>\\d+)E(?<episode>\\d+)\\.(mkv|avi)$"
+      })
+
+      path = path_fixture(%{name: "test/test_data/"})
+      episodic = episodic_fixture(%{title: "Episodic"})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
+      episode_fixture(%{season: 2, index: 1, episodic_id: episodic.id})
+
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+
+      assert {:ok, 3} = Local.discover_files(episodic)
+
+      # The stored names are still the full paths
+      assert Enum.all?(Local.list_files(), &String.starts_with?(&1.name, "test/test_data/"))
+    end
+
     test "returns an error when the episodic has no path associated" do
       episodic = episodic_fixture()
 
