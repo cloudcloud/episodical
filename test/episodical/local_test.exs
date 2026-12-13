@@ -364,6 +364,22 @@ defmodule Episodical.LocalTest do
       assert Enum.all?(Local.list_files(), &String.starts_with?(&1.name, "test/test_data/"))
     end
 
+    test "reports files that match but can't be saved, instead of counting them" do
+      episodic = episodic_fixture(%{title: "Episodic"})
+      episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+
+      # An unsaved, invalid Path at the right location makes every save fail
+      episodic =
+        episodic
+        |> Episodical.Repo.preload([:episodes])
+        |> Map.put(:path, %Episodical.Local.Path{name: "test/test_data/", should_auto_check: nil})
+
+      assert {:error, reason} = Local.discover_files(episodic)
+      assert reason =~ "0 matched file(s) saved, but 1 couldn't be saved"
+      assert reason =~ "Episodic.S01E01.mkv"
+      assert [] = Local.list_files()
+    end
+
     test "returns an error when the episodic has no path associated" do
       episodic = episodic_fixture()
 
