@@ -85,6 +85,37 @@ defmodule Episodical.ModelTest do
       assert Enum.map(episodics, & &1.title) == ["Few", "Many"]
     end
 
+    test "list_episodics_sorted/1 only counts specials that have a file" do
+      episodic = episodic_fixture(%{title: "With Specials"})
+
+      for index <- 1..2, do: episode_fixture(%{season: 1, index: index, episodic_id: episodic.id})
+
+      [special | _] =
+        for index <- 1..3,
+            do: episode_fixture(%{season: 0, index: index, episodic_id: episodic.id})
+
+      # One of the three specials has a file
+      {:ok, _file} =
+        Episodical.Local.create_file(%{
+          "name" => "With.Specials.S00E01.mkv",
+          "episodic" => episodic,
+          "episode" => special
+        })
+
+      {[episodic], _flop} = Model.list_episodics_sorted(%{})
+
+      # Two regular episodes plus the one special with a file
+      assert episodic.episode_count == 3
+      assert episodic.file_count == 1
+    end
+
+    test "list_episodics_sorted/1 counts an episodic with no episodes as zero" do
+      episodic_fixture(%{title: "Empty"})
+
+      assert {[%Episodic{episode_count: 0, file_count: 0}], _flop} =
+               Model.list_episodics_sorted(%{})
+    end
+
     test "list_episodics_sorted/1 ignores fields that can't be sorted" do
       episodic_fixture(%{title: "B"})
       episodic_fixture(%{title: "A"})
