@@ -58,7 +58,7 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
 
     test "completes the job with no files instead of crashing opaquely", %{episodic: episodic} do
       path = path_fixture(%{name: "test/does_not_exist/"})
-      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
 
       assert {:ok, ep, files_found} = EpisodicalUpdate.perform(%{"id" => episodic.id})
       assert ep.id == episodic.id

@@ -101,22 +101,22 @@ defmodule Episodical.ModelTest do
       assert %{path_id: ["does not exist"]} = errors_on(changeset)
     end
 
-    test "update_episodic/2 detaches the path when an empty path is given" do
+    test "update_episodic/2 detaches the path when an empty path_id is given" do
       path = path_fixture()
       episodic = episodic_fixture()
 
-      {:ok, _} = Model.update_episodic(episodic, %{"path" => path.id})
+      {:ok, _} = Model.update_episodic(episodic, %{"path_id" => path.id})
       assert Model.get_episodic!(episodic.id).path_id == path.id
 
-      {:ok, _} = Model.update_episodic(Model.get_episodic!(episodic.id), %{"path" => ""})
+      {:ok, _} = Model.update_episodic(Model.get_episodic!(episodic.id), %{"path_id" => ""})
       assert Model.get_episodic!(episodic.id).path_id == nil
     end
 
-    test "update_episodic/2 leaves the path association untouched when no path is given" do
+    test "update_episodic/2 leaves the path association untouched when no path_id is given" do
       path = path_fixture()
       episodic = episodic_fixture()
 
-      {:ok, _} = Model.update_episodic(episodic, %{"path" => path.id})
+      {:ok, _} = Model.update_episodic(episodic, %{"path_id" => path.id})
       {:ok, _} = Model.update_episodic(episodic, %{"title" => "some updated title"})
 
       assert Model.get_episodic!(episodic.id).path_id == path.id
@@ -128,7 +128,7 @@ defmodule Episodical.ModelTest do
 
       {:ok, _} =
         Model.update_episodic(episodic, %{
-          "path" => path.id,
+          "path_id" => path.id,
           "title" => "some updated title"
         })
 

@@ -93,12 +93,6 @@ defmodule Episodical.Model.Episodic do
     end
   end
 
-  def assoc_path(episodic, %Path{} = path) do
-    episodic
-    |> changeset(%{})
-    |> put_assoc(:path, path)
-  end
-
   def full_changeset(episodic, attrs) do
     episodic
     |> Repo.preload([:genres, :episodes])

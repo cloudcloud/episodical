@@ -251,8 +251,8 @@ defmodule Episodical.LocalTest do
       path = path_fixture(%{name: "test/test_data/"})
       episodic = episodic_fixture(%{title: "Episodic"})
 
-      # Associate the path the same way the web form does
-      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+      # Associate the path the same way the web form does (via path_id)
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
 
       episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
       episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
@@ -282,7 +282,7 @@ defmodule Episodical.LocalTest do
       path = path_fixture(%{name: "test/does_not_exist/"})
       episodic = episodic_fixture(%{title: "Episodic"})
 
-      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
       episodic = Episodical.Repo.preload(episodic, :path)
 
       assert {:error, reason} = Local.discover_files(episodic)
@@ -293,7 +293,7 @@ defmodule Episodical.LocalTest do
       path = path_fixture(%{name: "test/test_data/"})
       episodic = episodic_fixture(%{title: "Episodic"})
 
-      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
       episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
 
       config = Episodical.Model.get_config_by_name!("episodic_path_layout")
@@ -307,7 +307,7 @@ defmodule Episodical.LocalTest do
       path = path_fixture(%{name: "test/test_data/"})
       episodic = episodic_fixture(%{title: "Episodic"})
 
-      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path" => path.id})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
       episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
 
       config = Episodical.Model.get_config_by_name!("episodic_filename_pattern")
