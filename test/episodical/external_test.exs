@@ -135,6 +135,14 @@ defmodule Episodical.ExternalTest do
 
     @invalid_attrs %{name: nil, external_id: nil, base_url: nil, model_type: nil}
 
+    test "list_providers_by_type/1 only returns providers for that model type" do
+      episodic = provider_fixture(%{name: "Episodic provider", model_type: :episodic})
+      _artist = provider_fixture(%{name: "Artist provider", model_type: :artist})
+
+      assert [%Provider{id: id}] = External.list_providers_by_type("episodic")
+      assert id == episodic.id
+    end
+
     test "list_providers/0 returns all providers" do
       provider = provider_fixture()
       assert External.list_providers() == [provider]

@@ -318,8 +318,10 @@ defmodule Episodical.LocalTest do
       # already loaded onto the struct.
       episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
 
-      # Tests log at :warning; let this test process's :info scan message through
-      Logger.put_process_level(self(), :info)
+      # Tests log at :warning; let the :info scan message through for this test
+      previous_level = Logger.level()
+      Logger.configure(level: :info)
+      on_exit(fn -> Logger.configure(level: previous_level) end)
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->

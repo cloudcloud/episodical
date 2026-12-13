@@ -5,6 +5,16 @@
   <.input field={f[:title]} type="text" label="Title" />
   <.input field={f[:release_year]} type="number" label="Release year" />
   <.input field={f[:path_id]} type="select" label="Path" options={@paths} prompt="No path" />
+  <.input
+    :if={@providers != []}
+    id="episodic_provider_id"
+    name="episodic[provider_id]"
+    type="select"
+    label="Provider"
+    options={@providers}
+    value={@provider_id}
+    prompt="No provider"
+  />
   <.input field={f[:should_auto_check]} type="checkbox" label="Should auto check" />
   <:actions>
     <.button>Save Episodic</.button>
