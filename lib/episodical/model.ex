@@ -30,20 +30,46 @@ defmodule Episodical.Model do
   @doc """
   Returns episodics sorted by the given Flop params (`order_by` and
   `order_directions`), with `episode_count` and `file_count` populated.
+  Specials (season 0) only count towards `episode_count` once a file is linked
+  to them.
 
   Unknown or unsortable fields are ignored, falling back to the default order
   (by title). Returns the episodics and the Flop describing the applied order.
   """
   @spec list_episodics_sorted(map) :: {[Episodic.t()], Flop.t()}
   def list_episodics_sorted(params) do
+    # Each count is worked out per episodic in its own subquery, rather than by
+    # joining episodes and files directly, which multiplies their rows.
+    #
+    # Specials (season 0) only count once a file is linked to them: shows tend
+    # to list many specials that aren't expected to be collected.
+    episode_counts =
+      from ep in Episode,
+        left_join: f in Local.File,
+        on: f.episode_id == ep.id,
+        where: ep.season != 0 or not is_nil(f.id),
+        group_by: ep.episodic_id,
+        select: %{episodic_id: ep.episodic_id, count: count(ep.id, :distinct)}
+
+    file_counts =
+      from f in Local.File,
+        where: not is_nil(f.episodic_id),
+        group_by: f.episodic_id,
+        select: %{episodic_id: f.episodic_id, count: count(f.id)}
+
     query =
       Episodic
-      |> join(:left, [e], ep in assoc(e, :episodes), as: :episodes)
-      |> join(:left, [e], f in assoc(e, :files), as: :files)
-      |> group_by([e], e.id)
-      |> select_merge([episodes: ep, files: f], %{
-        episode_count: selected_as(count(ep.id, :distinct), :episode_count),
-        file_count: selected_as(count(f.id, :distinct), :file_count)
+      |> join(:left, [e], ec in subquery(episode_counts),
+        on: ec.episodic_id == e.id,
+        as: :episode_counts
+      )
+      |> join(:left, [e], fc in subquery(file_counts),
+        on: fc.episodic_id == e.id,
+        as: :file_counts
+      )
+      |> select_merge([episode_counts: ec, file_counts: fc], %{
+        episode_count: selected_as(coalesce(ec.count, 0), :episode_count),
+        file_count: selected_as(coalesce(fc.count, 0), :file_count)
       })
 
     {:ok, {episodics, meta}} =
