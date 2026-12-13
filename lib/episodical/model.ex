@@ -31,7 +31,9 @@ defmodule Episodical.Model do
   Returns episodics sorted by the given Flop params (`order_by` and
   `order_directions`), with `episode_count` and `file_count` populated.
   Specials (season 0) only count towards `episode_count` once a file is linked
-  to them.
+  to them. `file_progress` is the sort value behind the Files column: below
+  zero (minus the missing episodes) for incomplete episodics, otherwise their
+  number of file/episode links.
 
   Unknown or unsortable fields are ignored, falling back to the default order
   (by title). Returns the episodics and the Flop describing the applied order.
@@ -49,7 +51,12 @@ defmodule Episodical.Model do
         on: f.episode_id == ep.id,
         where: ep.season != 0 or not is_nil(f.id),
         group_by: ep.episodic_id,
-        select: %{episodic_id: ep.episodic_id, count: count(ep.id, :distinct)}
+        select: %{
+          episodic_id: ep.episodic_id,
+          count: count(ep.id, :distinct),
+          # Counted episodes with no file linked
+          missing: fragment("COUNT(DISTINCT CASE WHEN ? IS NULL THEN ? END)", f.id, ep.id)
+        }
 
     file_counts =
       from f in Local.File,
@@ -69,7 +76,23 @@ defmodule Episodical.Model do
       )
       |> select_merge([episode_counts: ec, file_counts: fc], %{
         episode_count: selected_as(coalesce(ec.count, 0), :episode_count),
-        file_count: selected_as(coalesce(fc.count, 0), :file_count)
+        file_count: selected_as(coalesce(fc.count, 0), :file_count),
+        # Orders the Files column: in ascending order incomplete episodics come
+        # first, most missing episodes first (as minus the missing count), then
+        # complete ones by their number of file/episode links (zero or more).
+        file_progress:
+          selected_as(
+            type(
+              fragment(
+                "CASE WHEN COALESCE(?, 0) > 0 THEN -COALESCE(?, 0) ELSE COALESCE(?, 0) END",
+                ec.missing,
+                ec.missing,
+                fc.count
+              ),
+              :integer
+            ),
+            :file_progress
+          )
       })
 
     {:ok, {episodics, meta}} =

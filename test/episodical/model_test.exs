@@ -109,6 +109,59 @@ defmodule Episodical.ModelTest do
       assert episodic.file_count == 1
     end
 
+    test "list_episodics_sorted/1 sorts Files by what's missing, then what's collected" do
+      # {title, episodes, episodes with a file}
+      for {title, episodes, collected} <- [
+            {"Complete Three", 3, 3},
+            {"Complete Two", 2, 2},
+            {"Missing Three", 3, 0},
+            {"Missing One", 2, 1},
+            {"No Episodes", 0, 0}
+          ] do
+        episodic = episodic_fixture(%{title: title})
+
+        for index <- 1..episodes//1 do
+          episode = episode_fixture(%{season: 1, index: index, episodic_id: episodic.id})
+
+          if index <= collected do
+            {:ok, _file} =
+              Episodical.Local.create_file(%{
+                "name" => "#{title}.S01E0#{index}.mkv",
+                "episodic" => episodic,
+                "episode" => episode
+              })
+          end
+        end
+      end
+
+      sorted = fn direction ->
+        {episodics, _flop} =
+          Model.list_episodics_sorted(%{
+            "order_by" => ["file_progress"],
+            "order_directions" => [direction]
+          })
+
+        Enum.map(episodics, & &1.title)
+      end
+
+      # Incomplete first (most missing first), then complete by links collected
+      assert sorted.("asc") == [
+               "Missing Three",
+               "Missing One",
+               "No Episodes",
+               "Complete Two",
+               "Complete Three"
+             ]
+
+      assert sorted.("desc") == [
+               "Complete Three",
+               "Complete Two",
+               "No Episodes",
+               "Missing One",
+               "Missing Three"
+             ]
+    end
+
     test "list_episodics_sorted/1 counts an episodic with no episodes as zero" do
       episodic_fixture(%{title: "Empty"})
 
