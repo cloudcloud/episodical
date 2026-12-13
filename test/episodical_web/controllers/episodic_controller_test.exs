@@ -5,6 +5,7 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
   alias Episodical.Workers.EpisodicalUpdate
 
   import Episodical.ExternalFixtures
+  import Episodical.LocalFixtures
   import Episodical.ModelFixtures
 
   @create_attrs %{
@@ -83,6 +84,99 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
     test "renders errors when data is invalid", %{conn: conn, episodic: episodic} do
       conn = put(conn, ~p"/episodics/#{episodic}", episodic: @invalid_attrs)
       assert html_response(conn, 200) =~ "Editing \"some title\""
+    end
+  end
+
+  describe "path association" do
+    setup [:create_episodic]
+
+    test "create associates the chosen path", %{conn: conn} do
+      path = path_fixture()
+      conn = post(conn, ~p"/episodics", episodic: Map.put(@create_attrs, :path_id, path.id))
+
+      assert %{id: id} = redirected_params(conn)
+      assert Episodical.Model.get_episodic!(id).path_id == path.id
+    end
+
+    test "edit form preselects the current path", %{conn: conn, episodic: episodic} do
+      path = path_fixture(%{name: "/media/shows"})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      response = conn |> get(~p"/episodics/#{episodic}/edit") |> html_response(200)
+
+      assert response =~ ~s(name="episodic[path_id]")
+      assert response =~ "No path"
+
+      assert response =~
+               ~r/<option[^>]*(selected[^>]*value="#{path.id}"|value="#{path.id}"[^>]*selected)/
+    end
+
+    test "update associates and detaches a path", %{conn: conn, episodic: episodic} do
+      path = path_fixture()
+
+      conn = put(conn, ~p"/episodics/#{episodic}", episodic: %{path_id: path.id})
+      assert redirected_to(conn) == ~p"/episodics/#{episodic}"
+      assert Episodical.Model.get_episodic!(episodic.id).path_id == path.id
+
+      conn = put(build_conn(), ~p"/episodics/#{episodic}", episodic: %{path_id: ""})
+      assert redirected_to(conn) == ~p"/episodics/#{episodic}"
+      assert Episodical.Model.get_episodic!(episodic.id).path_id == nil
+    end
+
+    test "update with an unknown path renders an error", %{conn: conn, episodic: episodic} do
+      conn = put(conn, ~p"/episodics/#{episodic}", episodic: %{path_id: Ecto.UUID.generate()})
+
+      response = html_response(conn, 200)
+      assert response =~ "Editing \"some title\""
+      assert response =~ "does not exist"
+    end
+
+    test "show offers a file scan only when a path is set", %{conn: conn, episodic: episodic} do
+      response = conn |> get(~p"/episodics/#{episodic}") |> html_response(200)
+      assert response =~ "Path: Not configured!"
+      refute response =~ "Scan files"
+
+      path = path_fixture()
+      {:ok, _} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      response = build_conn() |> get(~p"/episodics/#{episodic}") |> html_response(200)
+      assert response =~ "Scan files"
+    end
+  end
+
+  describe "scan" do
+    setup [:create_episodic]
+
+    test "reports an error when no path is set", %{conn: conn, episodic: episodic} do
+      conn = post(conn, ~p"/episodics/#{episodic}/scan")
+
+      assert redirected_to(conn) == ~p"/episodics/#{episodic}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "not associated with a path"
+    end
+
+    test "matches files in the path to episodes", %{conn: conn} do
+      Repo.delete_all(Episodical.Model.Config)
+
+      config_fixture(:episodic_path_layout, %{
+        value: ":upper_word_title/:upper_word_season/:files"
+      })
+
+      config_fixture(:episodic_filename_pattern, %{
+        value: ".+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)"
+      })
+
+      path = path_fixture(%{name: "test/test_data/"})
+      episodic = episodic_fixture(%{title: "Episodic"})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
+      episode_fixture(%{season: 2, index: 1, episodic_id: episodic.id})
+
+      conn = post(conn, ~p"/episodics/#{episodic}/scan")
+
+      assert redirected_to(conn) == ~p"/episodics/#{episodic}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "3 files matched"
     end
   end
 

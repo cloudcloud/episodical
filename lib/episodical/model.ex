@@ -64,54 +64,28 @@ defmodule Episodical.Model do
 
   @doc """
   Creates a episodic.
+
+  The Path association is set through `path_id`.
   """
   @spec create_episodic(map) :: {:ok, Episodic.t()} | {:error, Ecto.Changeset.t()}
   def create_episodic(attrs \\ %{}) do
-    case Map.pop(attrs, "path", "") do
-      {"", _} ->
-        %Episodic{}
-        |> Episodic.changeset(attrs)
-        |> Repo.insert()
-
-      {path_id, _} ->
-        path = Local.get_path!(path_id)
-
-        %Episodic{}
-        |> Repo.preload(:path)
-        |> Episodic.changeset(attrs)
-        |> Episodic.assoc_path(path)
-        |> Repo.insert()
-    end
+    %Episodic{}
+    |> Episodic.changeset(attrs)
+    |> Repo.insert()
   end
 
   @doc """
   Updates a episodic.
 
-  The `"path"` param controls the Path association: when the key is absent the
+  The Path association is set through `path_id`: when the key is absent the
   existing association is left untouched, an empty value detaches it, and a path
   id associates that Path.
   """
   @spec update_episodic(Episodic.t(), map) :: {:ok, Episodic.t()} | {:error, Ecto.Changeset.t()}
   def update_episodic(%Episodic{} = episodic, attrs) do
-    case Map.pop(attrs, "path") do
-      {nil, _} ->
-        episodic
-        |> Episodic.changeset(attrs)
-        |> Repo.update()
-
-      {"", _} ->
-        episodic
-        |> Episodic.changeset(attrs)
-        |> Ecto.Changeset.put_change(:path_id, nil)
-        |> Repo.update()
-
-      {path_id, _} ->
-        episodic
-        |> Repo.preload(:path)
-        |> Episodic.changeset(attrs)
-        |> Ecto.Changeset.put_assoc(:path, Local.get_path!(path_id))
-        |> Repo.update()
-    end
+    episodic
+    |> Episodic.changeset(attrs)
+    |> Repo.update()
   end
 
   @doc """

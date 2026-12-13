@@ -96,6 +96,26 @@ defmodule EpisodicalWeb.EpisodicController do
     |> redirect(to: ~p"/episodics/#{id}")
   end
 
+  def scan(conn, %{"episodic_id" => id}) do
+    episodic =
+      Model.get_episodic!(id)
+      |> Repo.preload([:path, :episodes])
+
+    conn =
+      case Local.discover_files(episodic) do
+        {:ok, 1} ->
+          put_flash(conn, :info, "File scan complete: 1 file matched to an episode.")
+
+        {:ok, count} ->
+          put_flash(conn, :info, "File scan complete: #{count} files matched to episodes.")
+
+        {:error, reason} ->
+          put_flash(conn, :error, "File scan failed: #{reason}")
+      end
+
+    redirect(conn, to: ~p"/episodics/#{id}")
+  end
+
   def watch(conn, %{"episodic_id" => id, "episode_id" => episode_id}) do
     episode = Model.get_episode!(episode_id)
 

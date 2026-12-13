@@ -76,12 +76,21 @@ defmodule Episodical.Model.Episodic do
       :imdb_id
     ])
     |> validate_required([:title, :release_year, :should_auto_check])
+    |> validate_path_exists()
   end
 
-  def assoc_path(episodic, %Path{} = path) do
-    episodic
-    |> changeset(%{})
-    |> put_assoc(:path, path)
+  defp validate_path_exists(changeset) do
+    case get_change(changeset, :path_id) do
+      nil ->
+        changeset
+
+      path_id ->
+        if Repo.exists?(from p in Path, where: p.id == ^path_id) do
+          changeset
+        else
+          add_error(changeset, :path_id, "does not exist")
+        end
+    end
   end
 
   def full_changeset(episodic, attrs) do

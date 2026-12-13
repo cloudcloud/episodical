@@ -5,7 +5,6 @@ defmodule Episodical.Model.EpisodicTest do
   alias Episodical.Repo
 
   import Episodical.ExternalFixtures
-  import Episodical.LocalFixtures
   import Episodical.ModelFixtures
 
   @genres_input [
@@ -66,19 +65,6 @@ defmodule Episodical.Model.EpisodicTest do
         |> Repo.update()
 
       assert length(result_set.episodes) == 2
-    end
-  end
-
-  describe "#assoc_path" do
-    setup [:setup_data]
-
-    test "a path can be associated with an episodic", %{episodic: episodic} do
-      path = path_fixture()
-
-      got = Episodic.assoc_path(episodic, path)
-
-      assert true = got.valid?
-      assert 0 == length(got.errors)
     end
   end
 

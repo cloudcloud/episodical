@@ -26,6 +26,7 @@ defmodule EpisodicalWeb.Router do
       resources "/associate", EpisodicAssociateController, only: [:show, :create]
 
       get "/refresh", EpisodicController, :refresh
+      post "/scan", EpisodicController, :scan
       get "/watch/:episode_id", EpisodicController, :watch
     end
 

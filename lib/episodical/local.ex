@@ -46,11 +46,20 @@ defmodule Episodical.Local do
   end
 
   @doc """
-  Deletes a path.
+  Deletes a path. Any episodics using it are detached from it first.
   """
   @spec delete_path(Local.Path.t()) :: {:ok, Local.Path.t()} | {:error, Ecto.Changeset.t()}
   def delete_path(%Local.Path{} = path) do
-    Repo.delete(path)
+    Repo.transaction(fn ->
+      # Episodics reference paths without a cascade, so detach them first.
+      from(e in Model.Episodic, where: e.path_id == ^path.id)
+      |> Repo.update_all(set: [path_id: nil])
+
+      case Repo.delete(path) do
+        {:ok, path} -> path
+        {:error, changeset} -> Repo.rollback(changeset)
+      end
+    end)
   end
 
   @doc """

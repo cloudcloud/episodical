@@ -32,6 +32,8 @@
       <.link href={~p"/paths/#{@episodic.episodic.path}"}>
         <.pill_box text={"Path: #{@episodic.episodic.path.name}"} colour="green" />
       </.link>
+    <% else %>
+      <.pill_box text="Path: Not configured!" />
     <% end %>
   </:subtitle>
 
@@ -41,6 +43,13 @@
     </.link>
     <.link href={~p"/episodics/#{@episodic.episodic}/refresh"}>
       <.button>Refresh content</.button>
+    </.link>
+    <.link
+      :if={@episodic.episodic.path != nil}
+      href={~p"/episodics/#{@episodic.episodic}/scan"}
+      method="post"
+    >
+      <.button>Scan files</.button>
     </.link>
   </:actions>
 </.header>
