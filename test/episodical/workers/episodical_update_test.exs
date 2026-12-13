@@ -19,9 +19,34 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
     } do
       input = %{"id" => episodic.id}
 
-      assert {:ok, ep, files_found} = EpisodicalUpdate.perform(input)
+      assert {:ok, ep, 0} = EpisodicalUpdate.perform(input)
       assert ep.id == episodic.id
-      assert files_found == []
+
+      # No Path is set, so only the metadata refresh is recorded
+      assert [%Episodical.Audit.Log{action_taken: "update_episodic", was_success: true}] =
+               logs_for(episodic)
+    end
+
+    test "scans the Path after refreshing and records the result", %{episodic: episodic} do
+      # Start from one copy of each config (the seeds and setup_data both add them)
+      Repo.delete_all(Config)
+      config_fixture(:episodic_path_layout)
+
+      config_fixture(:episodic_filename_pattern, %{
+        value: ".+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)"
+      })
+
+      path = path_fixture(%{name: "test/test_data/"})
+      {:ok, _} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      # The episodic's title has no folder in the test data, so nothing matches
+      assert {:ok, _ep, 0} = EpisodicalUpdate.perform(%{"id" => episodic.id})
+
+      logs = Map.new(logs_for(episodic), &{&1.action_taken, &1})
+      assert %{was_success: true} = logs["update_episodic"]
+
+      assert %{was_success: true, debug: "0 files matched to episodes in test/test_data/."} =
+               logs["scan_files"]
     end
   end
 
@@ -70,7 +95,7 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
         links: %{next: nil}
       })
 
-      assert {:ok, _episodic, []} = EpisodicalUpdate.perform(%{"id" => episodic.id})
+      assert {:ok, _episodic, 0} = EpisodicalUpdate.perform(%{"id" => episodic.id})
 
       episodic = Episodical.Model.get_episodic!(episodic.id) |> Repo.preload(:episodes)
       assert episodic.overview == "日本語の概要"
@@ -117,9 +142,13 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
       path = path_fixture(%{name: "test/does_not_exist/"})
       {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
 
-      assert {:ok, ep, files_found} = EpisodicalUpdate.perform(%{"id" => episodic.id})
+      assert {:ok, ep, 0} = EpisodicalUpdate.perform(%{"id" => episodic.id})
       assert ep.id == episodic.id
-      assert files_found == []
+
+      assert [%Episodical.Audit.Log{was_success: false, debug: debug}] =
+               Enum.filter(logs_for(episodic), &(&1.action_taken == "scan_files"))
+
+      assert debug =~ "Path is not a valid location."
     end
   end
 
@@ -138,6 +167,9 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
       assert log.debug =~ ":timeout"
     end
   end
+
+  defp logs_for(episodic),
+    do: Enum.filter(Episodical.Audit.list_logs(), &(&1.entity_id == episodic.id))
 
   defp stub_get(url, body) do
     RequestStub.set_response(

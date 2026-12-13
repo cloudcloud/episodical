@@ -11,9 +11,14 @@ defmodule Episodical.Workers.EpisodicalUpdate do
   alias Episodical.Model.Episodic
 
   @doc """
-  The EpisodicalUpdate worker will perform changes for a full Episodic.
+  The EpisodicalUpdate worker refreshes a full Episodic: it loads the metadata
+  and episodes from the provider, then scans the Episodic's Path (when it has
+  one) for files to match against those episodes. Both outcomes are recorded in
+  the audit log.
+
+  Returns the updated Episodic and the number of files matched to episodes.
   """
-  @spec perform(map) :: Episodic.t()
+  @spec perform(map) :: {:ok, Episodic.t(), non_neg_integer()}
   def perform(input) do
     episodic =
       Model.get_episodic!(input["id"])
@@ -35,49 +40,53 @@ defmodule Episodical.Workers.EpisodicalUpdate do
 
     case result do
       {:ok, episodic} ->
-        discover_and_return(episodic)
+        record(episodic.id, "update_episodic", true, "Metadata refreshed from #{provider.name}.")
+        scan_files(episodic)
 
       {:error, reason} ->
         raise "Unable to update episodic #{episodic.id}: #{inspect(reason)}"
     end
   end
 
-  defp discover_and_return(episodic) do
-    case episodic.path do
-      nil ->
-        {:ok, episodic, []}
+  # Without a Path there is nothing to scan. A failed scan doesn't fail the
+  # job, since the metadata has already been stored; it's recorded instead.
+  defp scan_files(%Episodic{path: nil} = episodic), do: {:ok, episodic, 0}
 
-      _path ->
-        case episodic |> Repo.preload([:episodes]) |> Episodical.Local.discover_files() do
-          {:ok, files_found} ->
-            {:ok, episodic, files_found}
+  defp scan_files(episodic) do
+    case episodic |> Repo.preload([:episodes]) |> Episodical.Local.discover_files() do
+      {:ok, count} ->
+        files = if count == 1, do: "1 file", else: "#{count} files"
+        message = "#{files} matched to episodes in #{episodic.path.name}."
+        record(episodic.id, "scan_files", true, message)
+        {:ok, episodic, count}
 
-          {:error, reason} ->
-            Logger.warning("File discovery failed for episodic #{episodic.id}: #{reason}")
-            {:ok, episodic, []}
-        end
+      {:error, reason} ->
+        Logger.warning("File discovery failed for episodic #{episodic.id}: #{reason}")
+        record(episodic.id, "scan_files", false, reason)
+        {:ok, episodic, 0}
     end
   end
 
   @doc false
   def on_failure(arguments, error) do
     Logger.error("Episodical update job failed (#{inspect(arguments)}): #{inspect(error)}")
-    record_failure(arguments, error)
+
+    with %{"id" => episodic_id} <- arguments do
+      record(episodic_id, "update_episodic", false, inspect(error))
+    end
   end
 
-  defp record_failure(%{"id" => episodic_id}, error) do
+  defp record(episodic_id, action, success?, debug) do
     Audit.create_log(%{
-      action_taken: "update_episodic",
+      action_taken: action,
       entity_id: episodic_id,
       entity_type: "episodic",
-      was_success: false,
-      debug: inspect(error)
+      was_success: success?,
+      debug: debug
     })
   rescue
     record_error ->
-      Logger.error(
-        "Could not record audit log for failed episodic update: #{inspect(record_error)}"
-      )
+      Logger.error("Could not record #{action} audit log: #{inspect(record_error)}")
   end
 
   defp query_provider(%{service_type: "thetvdb"} = provider, type, episodic) do
