@@ -65,6 +65,15 @@ defmodule Episodical.LocalTest do
       assert_raise Ecto.NoResultsError, fn -> Local.get_path!(path.id) end
     end
 
+    test "delete_path/1 detaches episodics that use the path" do
+      path = path_fixture()
+      episodic = Episodical.ModelFixtures.episodic_fixture()
+      {:ok, _} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      assert {:ok, %Path{}} = Local.delete_path(path)
+      assert Episodical.Model.get_episodic!(episodic.id).path_id == nil
+    end
+
     test "change_path/1 returns a path changeset" do
       path = path_fixture()
       assert %Ecto.Changeset{} = Local.change_path(path)

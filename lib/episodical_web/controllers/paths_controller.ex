@@ -27,7 +27,10 @@ defmodule EpisodicalWeb.PathsController do
   end
 
   def show(conn, %{"id" => id}) do
-    path = Local.get_path!(id)
+    path =
+      Local.get_path!(id)
+      |> Episodical.Repo.preload(:episodics)
+
     render(conn, :show, path: path)
   end
 

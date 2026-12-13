@@ -14,6 +14,27 @@
   <:item title="Should Auto Check">{@path.should_auto_check}</:item>
 </.list>
 
+<.header class="mt-10">
+  Episodics
+  <:subtitle>Episodics whose files are matched from this path.</:subtitle>
+</.header>
+
+<p :if={@path.episodics == []} class="mt-4 text-sm text-zinc-400">
+  No episodics use this path yet. Choose it when editing an episodic.
+</p>
+
+<.table
+  :if={@path.episodics != []}
+  id="path-episodics"
+  rows={Enum.sort_by(@path.episodics, & &1.title)}
+  row_click={&JS.navigate(~p"/episodics/#{&1}")}
+>
+  <:col :let={episodic} label="Title">
+    <.link navigate={~p"/episodics/#{episodic}"}>{episodic.title}</.link>
+  </:col>
+  <:col :let={episodic} label="Release Year">{episodic.release_year}</:col>
+</.table>
+
 <.link class="text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/paths"}>
   Back to paths
 </.link>

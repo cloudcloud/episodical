@@ -67,8 +67,37 @@ defmodule EpisodicalWeb.PathsControllerTest do
     end
   end
 
+  describe "show path" do
+    setup [:create_path]
+
+    test "lists the episodics using the path", %{conn: conn, path: path} do
+      episodic = Episodical.ModelFixtures.episodic_fixture(%{title: "Pathed Episodic"})
+      {:ok, _} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      response = conn |> get(~p"/paths/#{path}") |> html_response(200)
+
+      assert response =~ "Pathed Episodic"
+      assert response =~ ~s(href="/episodics/#{episodic.id}")
+    end
+
+    test "says when no episodics use the path", %{conn: conn, path: path} do
+      response = conn |> get(~p"/paths/#{path}") |> html_response(200)
+      assert response =~ "No episodics use this path yet."
+    end
+  end
+
   describe "delete path" do
     setup [:create_path]
+
+    test "detaches episodics using the path", %{conn: conn, path: path} do
+      episodic = Episodical.ModelFixtures.episodic_fixture()
+      {:ok, _} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      conn = delete(conn, ~p"/paths/#{path}")
+
+      assert redirected_to(conn) == ~p"/paths"
+      assert Episodical.Model.get_episodic!(episodic.id).path_id == nil
+    end
 
     test "deletes the correct path", %{conn: conn, path: path} do
       conn = delete(conn, ~p"/paths/#{path}")

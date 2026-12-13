@@ -84,6 +84,23 @@ defmodule Episodical.ModelTest do
       assert episodic == Model.get_episodic!(episodic.id)
     end
 
+    test "update_episodic/2 associates a path given as path_id" do
+      path = path_fixture()
+      episodic = episodic_fixture()
+
+      assert {:ok, %Episodic{}} = Model.update_episodic(episodic, %{"path_id" => path.id})
+      assert Model.get_episodic!(episodic.id).path_id == path.id
+    end
+
+    test "update_episodic/2 rejects a path_id that does not exist" do
+      episodic = episodic_fixture()
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Model.update_episodic(episodic, %{"path_id" => Ecto.UUID.generate()})
+
+      assert %{path_id: ["does not exist"]} = errors_on(changeset)
+    end
+
     test "update_episodic/2 detaches the path when an empty path is given" do
       path = path_fixture()
       episodic = episodic_fixture()
