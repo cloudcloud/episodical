@@ -668,6 +668,28 @@ defmodule Episodical.ModelTest do
       assert config.value == "something-else"
     end
 
+    test "metadata_language/0 returns the active language, normalised" do
+      config_fixture(:episodical_language, %{value: " JPN "})
+
+      assert Model.metadata_language() == "jpn"
+    end
+
+    test "metadata_language/0 returns nil when the language is inactive or missing" do
+      assert Model.metadata_language() == nil
+
+      config_fixture(:episodical_language, %{value: "jpn", is_active: false})
+      assert Model.metadata_language() == nil
+    end
+
+    test "update_config/2 only accepts a language code for the language" do
+      config = config_fixture(:episodical_language)
+
+      assert {:ok, %Config{value: "jpn"}} = Model.update_config(config, %{value: "jpn"})
+
+      assert {:error, changeset} = Model.update_config(config, %{value: "../jpn"})
+      assert %{value: ["must be a TheTVDB language code, such as eng or jpn"]} = errors_on(changeset)
+    end
+
     test "update_config/2 with invalid attrs will return error changeset" do
       config = config_fixture(:episodic_path_layout)
 

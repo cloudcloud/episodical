@@ -44,27 +44,111 @@ defmodule Episodical.External.Provider.TheTVDB do
   end
 
   @doc """
-  Fetch the full detail for a specific series identifier.
+  Fetch the full detail for a specific series identifier, including its episodes.
+
+  When `language` is given (a TheTVDB language code such as `"eng"` or `"jpn"`)
+  and differs from the series' original language, the series overview and the
+  episode names and overviews are replaced with TheTVDB's translations in that
+  language. Anything without a translation keeps its original-language value,
+  and a failed translation request falls back to the original data.
   """
-  @spec get_series(Provider.t(), integer()) :: {:atom, map()}
-  def get_series(%Provider{model_type: :episodic} = provider, id) do
-    provider
-    |> api_call("#{@base_url}series/#{id}/extended?meta=episodes&short=true")
+  @spec get_series(Provider.t(), integer() | String.t(), String.t() | nil) ::
+          {:ok, map()} | {:error} | {:error, term()}
+  def get_series(%Provider{model_type: :episodic} = provider, id, language \\ nil) do
+    case api_call(provider, "#{@base_url}series/#{id}/extended?meta=episodes&short=true") do
+      {:ok, %{"data" => data} = response} when is_map(data) ->
+        {:ok, %{response | "data" => translate_series(provider, id, data, language)}}
+
+      other ->
+        other
+    end
   end
 
-  @doc """
-  Retrieve the language specific details for the get_series function.
-  There are subtle differences in the response here, likely both are needed.
-  """
-  @spec get_series_specific_language(Provider.t(), integer(), String.t(), integer()) :: map()
-  def get_series_specific_language(
-        %Provider{model_type: :episodic} = provider,
-        id,
-        lang,
-        page \\ 0
-      ) do
-    provider
-    |> api_call("#{@base_url}series/#{id}/episodes/official/#{lang}?page=#{page}")
+  # The most pages of translated episodes fetched for one series, as a guard
+  # against a response that always claims there is a next page.
+  @max_episode_pages 50
+
+  defp translate_series(_provider, _id, data, nil), do: data
+  defp translate_series(_provider, _id, %{"originalLanguage" => lang} = data, lang), do: data
+
+  defp translate_series(provider, id, data, language) do
+    data
+    |> translate_overview(provider, id, language)
+    |> translate_episodes(provider, id, language)
+  end
+
+  defp translate_overview(data, provider, id, language) do
+    if translation_listed?(data["overviewTranslations"], language) do
+      case api_call(provider, "#{@base_url}series/#{id}/translations/#{language}") do
+        {:ok, %{"data" => %{"overview" => overview}}} when is_binary(overview) and overview != "" ->
+          Map.put(data, "overview", overview)
+
+        _ ->
+          Logger.warning("No #{language} overview translation for series #{id}")
+          data
+      end
+    else
+      data
+    end
+  end
+
+  # Series records list the languages their overview is translated into; when
+  # the list is missing, try the request anyway.
+  defp translation_listed?(available, language) when is_list(available),
+    do: language in available
+
+  defp translation_listed?(_available, _language), do: true
+
+  defp translate_episodes(%{"episodes" => [_ | _] = episodes} = data, provider, id, language) do
+    case episode_translations(provider, id, language, 0, %{}) do
+      {:ok, translations} ->
+        Map.put(
+          data,
+          "episodes",
+          Enum.map(episodes, &apply_translation(&1, Map.get(translations, &1["id"])))
+        )
+
+      :error ->
+        data
+    end
+  end
+
+  defp translate_episodes(data, _provider, _id, _language), do: data
+
+  defp episode_translations(_provider, _id, _language, @max_episode_pages, acc), do: {:ok, acc}
+
+  defp episode_translations(provider, id, language, page, acc) do
+    url = "#{@base_url}series/#{id}/episodes/default/#{language}?page=#{page}"
+
+    case api_call(provider, url) do
+      {:ok, %{"data" => %{"episodes" => episodes}} = response} when is_list(episodes) ->
+        acc = Enum.reduce(episodes, acc, fn episode, acc -> Map.put(acc, episode["id"], episode) end)
+
+        if get_in(response, ["links", "next"]) in [nil, ""] do
+          {:ok, acc}
+        else
+          episode_translations(provider, id, language, page + 1, acc)
+        end
+
+      _ when page == 0 ->
+        Logger.warning("No #{language} episode translations for series #{id}")
+        :error
+
+      _ ->
+        Logger.warning("Stopped fetching #{language} episodes for series #{id} at page #{page}")
+        {:ok, acc}
+    end
+  end
+
+  defp apply_translation(episode, nil), do: episode
+
+  defp apply_translation(episode, translated) do
+    Enum.reduce(["name", "overview"], episode, fn key, episode ->
+      case translated[key] do
+        value when is_binary(value) and value != "" -> Map.put(episode, key, value)
+        _ -> episode
+      end
+    end)
   end
 
   defp api_call(provider, url) do
@@ -129,4 +213,6 @@ defmodule Episodical.External.Provider.TheTVDB do
   end
 
   defp handle_response({:error, _reason} = error), do: error
+
+  defp handle_response(_unexpected), do: {:error, :unexpected_response}
 end

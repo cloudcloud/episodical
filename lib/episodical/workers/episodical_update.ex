@@ -83,7 +83,7 @@ defmodule Episodical.Workers.EpisodicalUpdate do
   defp query_provider(%{service_type: "thetvdb"} = provider, type, episodic) do
     case type do
       :main_episodic ->
-        TheTVDB.get_series(provider, episodic.external_id)
+        TheTVDB.get_series(provider, episodic.external_id, Model.metadata_language())
 
       :episodic_episodes ->
         {:ok, ""}

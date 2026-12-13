@@ -3,6 +3,14 @@
   <:subtitle>Use this form to update this configuration value.</:subtitle>
 </.header>
 
+<p :if={@config.name == "episodical_language"} class="mt-4 text-sm text-zinc-400">
+  The language Episodic metadata is loaded in from TheTVDB, as a TheTVDB language code such as
+  <code>eng</code>
+  or <code>jpn</code>. Series and episodes without a translation keep their original language.
+  Untick "Is Active?" to always use each series' original language. Changes apply the next time
+  an Episodic's content is refreshed.
+</p>
+
 <.config_form changeset={@changeset} action={~p"/config/#{@config.id}"} />
 
 <.link class="text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/config"}>
