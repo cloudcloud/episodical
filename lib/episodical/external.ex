@@ -10,6 +10,8 @@ defmodule Episodical.External do
   alias Episodical.External.EpisodicGenre
   alias Episodical.External.Token
   alias Episodical.External.Provider
+  alias Episodical.External.Provider.TheTVDB
+  alias Episodical.Presenters.ProviderSearchResults
 
   @doc """
   Returns the list of genres.
@@ -145,10 +147,39 @@ defmodule Episodical.External do
   @doc """
   List available providers for the Episodical type.
   """
-  @spec list_providers_by_type(atom) :: [Provider.t()]
+  @spec list_providers_by_type(String.t()) :: [Provider.t()]
   def list_providers_by_type(type) do
-    Repo.all(Provider, [{:model_type, String.to_atom(type)}])
+    model_type = String.to_existing_atom(type)
+
+    Provider
+    |> where([p], p.model_type == ^model_type)
+    |> order_by([p], p.name)
+    |> Repo.all()
   end
+
+  @doc """
+  Searches a Provider for series matching an Episodic's title and release year.
+
+  Returns the results ready for display and selection, each a map with `"id"`
+  (the provider's series id), `"name"`, `"date_began"` and `"overview"`.
+  """
+  @spec search_episodic_matches(Provider.t(), String.t(), integer() | nil) ::
+          {:ok, [map()]} | {:error, String.t()}
+  def search_episodic_matches(%Provider{service_type: "thetvdb"} = provider, title, year) do
+    with {:ok, results} <- TheTVDB.search_by_show_title(provider, title, year),
+         {:ok, matches} <-
+           ProviderSearchResults.from_thetvdb(%ProviderSearchResults{
+             service_type: TheTVDB.service_type?(),
+             results: results
+           }) do
+      {:ok, matches}
+    else
+      _ -> {:error, "Unable to retrieve details from API."}
+    end
+  end
+
+  def search_episodic_matches(%Provider{service_type: service_type}, _title, _year),
+    do: {:error, "The #{service_type} provider is not supported for Episodics."}
 
   @doc """
   Gets a single provider.

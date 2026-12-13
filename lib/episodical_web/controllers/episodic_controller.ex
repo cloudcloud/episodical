@@ -37,21 +37,86 @@ defmodule EpisodicalWeb.EpisodicController do
   end
 
   def new(conn, _params) do
-    changeset = Model.change_episodic(%Episodic{} |> Repo.preload(:path))
-    render(conn, :new, paths: list_paths(), changeset: changeset)
+    paths = Local.list_paths()
+    providers = External.list_providers_by_type("episodic")
+
+    # When there's only one Path or Provider, choose it by default
+    changeset = Model.change_episodic(%Episodic{path_id: only_id(paths)})
+
+    render(conn, :new,
+      changeset: changeset,
+      paths: options(paths),
+      providers: options(providers),
+      provider_id: only_id(providers)
+    )
   end
 
   def create(conn, %{"episodic" => episodic_params}) do
+    # The Provider is only stored once a series on it is matched, below
+    {provider_id, episodic_params} = Map.pop(episodic_params, "provider_id")
+
     case Model.create_episodic(episodic_params) do
       {:ok, episodic} ->
-        conn
-        |> put_flash(:info, "Episodic created successfully.")
-        |> redirect(to: ~p"/episodics/#{episodic}")
+        match_provider(conn, episodic, find_episodic_provider(provider_id))
 
       {:error, %Ecto.Changeset{} = changeset} ->
-        render(conn, :new, changeset: changeset, paths: list_paths())
+        render(conn, :new,
+          changeset: changeset,
+          paths: list_paths(),
+          providers: options(External.list_providers_by_type("episodic")),
+          provider_id: provider_id
+        )
     end
   end
+
+  # After creating, match the Episodic to a series on the chosen Provider. A
+  # single search result is linked straight away; several go to the selection
+  # page; none (or a failed search) leave it to be configured when editing.
+  defp match_provider(conn, episodic, nil) do
+    conn
+    |> put_flash(:info, "Episodic created successfully.")
+    |> redirect(to: ~p"/episodics/#{episodic}")
+  end
+
+  defp match_provider(conn, episodic, provider) do
+    case External.search_episodic_matches(provider, episodic.title, episodic.release_year) do
+      {:ok, [match]} ->
+        {:ok, episodic} = Model.associate_provider(episodic, provider, match["id"])
+
+        conn
+        |> put_flash(
+          :info,
+          "Episodic created and matched to \"#{match["name"]}\" on #{provider.name}. " <>
+            "Its metadata is loading."
+        )
+        |> redirect(to: ~p"/episodics/#{episodic}")
+
+      {:ok, []} ->
+        conn
+        |> put_flash(
+          :error,
+          "Episodic created, but #{provider.name} found no matching series. " <>
+            "Check the title and year, then use Configure provider when editing."
+        )
+        |> redirect(to: ~p"/episodics/#{episodic}")
+
+      {:ok, _matches} ->
+        conn
+        |> put_flash(:info, "Episodic created. Choose the matching series from #{provider.name}.")
+        |> redirect(to: ~p"/episodics/#{episodic}/associate/#{provider}")
+
+      {:error, reason} ->
+        conn
+        |> put_flash(:error, "Episodic created, but it couldn't be matched: #{reason}")
+        |> redirect(to: ~p"/episodics/#{episodic}")
+    end
+  end
+
+  defp find_episodic_provider(id) when is_binary(id) and id != "" do
+    Enum.find(External.list_providers_by_type("episodic"), &(&1.id == id))
+  end
+
+  defp find_episodic_provider(_id), do: nil
 
   def show(conn, %{"id" => id}) do
     episodic =
@@ -130,8 +195,10 @@ defmodule EpisodicalWeb.EpisodicController do
     end
   end
 
-  defp list_paths do
-    Local.list_paths()
-    |> Enum.map(fn x -> {x.name, x.id} end)
-  end
+  defp list_paths, do: options(Local.list_paths())
+
+  defp options(records), do: Enum.map(records, &{&1.name, &1.id})
+
+  defp only_id([%{id: id}]), do: id
+  defp only_id(_records), do: nil
 end

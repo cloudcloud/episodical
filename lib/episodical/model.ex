@@ -149,6 +149,23 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Links an Episodic to a series on a Provider (by the provider's series id) and
+  starts loading its metadata in the background.
+  """
+  @spec associate_provider(Episodic.t(), Episodical.External.Provider.t(), term()) ::
+          {:ok, Episodic.t()} | {:error, Ecto.Changeset.t()}
+  def associate_provider(%Episodic{} = episodic, provider, external_id) do
+    with {:ok, episodic} <-
+           update_episodic(episodic, %{
+             "external_id" => to_string(external_id),
+             "provider_id" => provider.id
+           }) do
+      enqueue_episodic_update(episodic.id)
+      {:ok, episodic}
+    end
+  end
+
+  @doc """
   Returns the list of artists.
   """
   @spec list_artists() :: [Artist.t()]

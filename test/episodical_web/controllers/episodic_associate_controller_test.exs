@@ -60,25 +60,30 @@ defmodule EpisodicalWeb.EpisodicAssociateControllerTest do
       provider: provider,
       episodic: episodic
     } do
+      Episodical.JobHelpers.stub_series(666)
+
       conn =
         post(conn, ~p"/episodics/#{episodic}/associate", %{
           provider_id: provider.id,
-          external_id: "tv666updated"
+          external_id: "666"
         })
 
       assert %{id: id} = redirected_params(conn)
       assert redirected_to(conn) == ~p"/episodics/#{id}"
 
       episodic = Episodical.Model.get_episodic!(episodic.id)
-      assert episodic.external_id == "tv666updated"
+      assert episodic.external_id == "666"
+
+      # Associating starts a metadata refresh
+      assert Episodical.JobHelpers.wait_for_update(episodic.id)
     end
   end
 
   defp setup_create(_) do
-    provider = provider_fixture()
+    token = token_fixture() |> Episodical.Repo.preload([:provider])
     episodic = episodic_fixture()
 
-    %{provider: provider, episodic: episodic}
+    %{provider: token.provider, episodic: episodic}
   end
 
   defp setup_data(context) do

@@ -116,6 +116,98 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       conn = get(conn, ~p"/episodics/new")
       assert html_response(conn, 200) =~ "New Episodic"
     end
+
+    test "selects the only Path and Provider by default", %{conn: conn} do
+      path = path_fixture()
+      provider = provider_fixture()
+      # Providers for other model types don't count
+      provider_fixture(%{name: "Artist provider", model_type: :artist})
+
+      response = conn |> get(~p"/episodics/new") |> html_response(200)
+
+      assert selected?(response, path.id)
+      assert response =~ ~s(name="episodic[provider_id]")
+      assert selected?(response, provider.id)
+    end
+
+    test "doesn't choose when there are several Paths or Providers", %{conn: conn} do
+      paths = [path_fixture(%{name: "/one"}), path_fixture(%{name: "/two"})]
+      providers = [provider_fixture(%{name: "One"}), provider_fixture(%{name: "Two"})]
+
+      response = conn |> get(~p"/episodics/new") |> html_response(200)
+
+      for record <- paths ++ providers do
+        assert response =~ ~s(value="#{record.id}")
+        refute selected?(response, record.id)
+      end
+    end
+
+    test "has no Provider choice when there are no episodic providers", %{conn: conn} do
+      response = conn |> get(~p"/episodics/new") |> html_response(200)
+      refute response =~ ~s(name="episodic[provider_id]")
+    end
+  end
+
+  describe "create episodic with a provider" do
+    setup do
+      token = token_fixture()
+      %{provider: Episodical.External.get_provider!(token.provider_id)}
+    end
+
+    test "links a single search result straight away", %{conn: conn, provider: provider} do
+      stub_search("Single Match", [%{name: "Single Match", tvdb_id: "4242"}])
+      Episodical.JobHelpers.stub_series(4242)
+
+      conn = post(conn, ~p"/episodics", episodic: create_with(provider, "Single Match"))
+
+      assert %{id: id} = redirected_params(conn)
+      # Linking the match starts a metadata refresh
+      assert Episodical.JobHelpers.wait_for_update(id)
+
+      assert redirected_to(conn) == ~p"/episodics/#{id}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "matched to \"Single Match\""
+
+      episodic = Episodical.Model.get_episodic!(id)
+      assert episodic.provider_id == provider.id
+      assert episodic.external_id == "4242"
+    end
+
+    test "goes to the selection page when there are several results",
+         %{conn: conn, provider: provider} do
+      stub_search("Many Matches", [
+        %{name: "Many Matches", tvdb_id: "1"},
+        %{name: "Many Matches (Remake)", tvdb_id: "2"}
+      ])
+
+      conn = post(conn, ~p"/episodics", episodic: create_with(provider, "Many Matches"))
+
+      [episodic] =
+        Enum.filter(Episodical.Model.list_episodics(), &(&1.title == "Many Matches"))
+
+      assert redirected_to(conn) == ~p"/episodics/#{episodic}/associate/#{provider}"
+      # Nothing is linked until a result is chosen
+      assert episodic.provider_id == nil
+    end
+
+    test "leaves the provider unset when nothing matches", %{conn: conn, provider: provider} do
+      stub_search("No Matches", [])
+
+      conn = post(conn, ~p"/episodics", episodic: create_with(provider, "No Matches"))
+
+      assert %{id: id} = redirected_params(conn)
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "found no matching series"
+      assert Episodical.Model.get_episodic!(id).provider_id == nil
+    end
+
+    test "still creates the episodic when the search fails", %{conn: conn, provider: provider} do
+      stub_search("Failed Search", [], 500)
+
+      conn = post(conn, ~p"/episodics", episodic: create_with(provider, "Failed Search"))
+
+      assert %{id: id} = redirected_params(conn)
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "couldn't be matched"
+      assert Episodical.Model.get_episodic!(id).title == "Failed Search"
+    end
   end
 
   describe "create episodic" do
@@ -279,6 +371,31 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       %{episodic: episodic}
     end
   end
+
+  defp create_with(provider, title),
+    do: Map.merge(@create_attrs, %{title: title, provider_id: provider.id})
+
+  defp stub_search(title, results, status_code \\ 200) do
+    query =
+      URI.encode_query(%{
+        "type" => "series",
+        "query" => title,
+        "year" => @create_attrs.release_year
+      })
+
+    RequestStub.set_response(
+      :get,
+      "https://api4.thetvdb.com/v4/search?#{query}",
+      {:ok,
+       %{
+         status_code: status_code,
+         body: Jason.encode!(%{status: "success", data: results})
+       }}
+    )
+  end
+
+  defp selected?(response, id),
+    do: response =~ ~r/<option[^>]*(selected[^>]*value="#{id}"|value="#{id}"[^>]*selected)/
 
   defp escape(url), do: url |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
 

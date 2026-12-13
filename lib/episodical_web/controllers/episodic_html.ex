@@ -9,6 +9,8 @@ defmodule EpisodicalWeb.EpisodicHTML do
   attr :changeset, Ecto.Changeset, required: true
   attr :action, :string, required: true
   attr :paths, :list, required: true
+  attr :providers, :list, default: [], doc: "provider options; only shown when creating"
+  attr :provider_id, :string, default: nil
 
   def episodic_form(assigns)
 end
