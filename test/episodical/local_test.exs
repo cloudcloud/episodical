@@ -318,8 +318,18 @@ defmodule Episodical.LocalTest do
       # already loaded onto the struct.
       episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
 
-      assert {:ok, count} = Local.discover_files(episodic)
-      assert count == 3
+      # Tests log at :warning; let this test process's :info scan message through
+      Logger.put_process_level(self(), :info)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, count} = Local.discover_files(episodic)
+          assert count == 3
+        end)
+
+      assert log =~ ~s(Scanning test/test_data/ for "Episodic")
+      assert log =~ ~S|folders matching ^Episodic$ / ^Season \d+$ / ^(.+)$|
+      assert log =~ ~S|files matching .+\.S(?<season>\d+)E(?<episode>\d+)\.([a-z0-9]+)|
 
       files = Local.list_files()
       assert length(files) == 3
