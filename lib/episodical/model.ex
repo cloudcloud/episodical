@@ -28,6 +28,31 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Returns episodics sorted by the given Flop params (`order_by` and
+  `order_directions`), with `episode_count` and `file_count` populated.
+
+  Unknown or unsortable fields are ignored, falling back to the default order
+  (by title). Returns the episodics and the Flop describing the applied order.
+  """
+  @spec list_episodics_sorted(map) :: {[Episodic.t()], Flop.t()}
+  def list_episodics_sorted(params) do
+    query =
+      Episodic
+      |> join(:left, [e], ep in assoc(e, :episodes), as: :episodes)
+      |> join(:left, [e], f in assoc(e, :files), as: :files)
+      |> group_by([e], e.id)
+      |> select_merge([episodes: ep, files: f], %{
+        episode_count: selected_as(count(ep.id, :distinct), :episode_count),
+        file_count: selected_as(count(f.id, :distinct), :file_count)
+      })
+
+    {:ok, {episodics, meta}} =
+      Flop.validate_and_run(query, params, for: Episodic, replace_invalid_params: true)
+
+    {episodics, meta.flop}
+  end
+
+  @doc """
   Returns a map of episodic id to title for the given ids. Ids that are not
   valid UUIDs, or that don't match an existing episodic, are left out.
   """
@@ -89,11 +114,21 @@ defmodule Episodical.Model do
   end
 
   @doc """
-  Deletes a episodic.
+  Deletes a episodic. Any files matched to it are unlinked first.
   """
   @spec delete_episodic(Episodic.t()) :: {:ok, Episodic.t()} | {:error, Ecto.Changeset.t()}
   def delete_episodic(%Episodic{} = episodic) do
-    Repo.delete(episodic)
+    Repo.transaction(fn ->
+      # Files reference episodics and episodes without a cascade, so unlink
+      # them first; the files themselves belong to their Path.
+      from(f in Local.File, where: f.episodic_id == ^episodic.id)
+      |> Repo.update_all(set: [episodic_id: nil, episode_id: nil])
+
+      case Repo.delete(episodic) do
+        {:ok, episodic} -> episodic
+        {:error, changeset} -> Repo.rollback(changeset)
+      end
+    end)
   end
 
   @doc """

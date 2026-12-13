@@ -21,7 +21,6 @@ import "phoenix_html";
 import { Socket } from "phoenix";
 import { LiveSocket } from "phoenix_live_view";
 import topbar from "../vendor/topbar";
-import Sort from './sort';
 
 let csrfToken = document
   .querySelector("meta[name='csrf-token']")
@@ -36,8 +35,16 @@ topbar.config({ barColors: { 0: "#29d" }, shadowColor: "rgba(0, 0, 0, .3)" });
 window.addEventListener("phx:page-loading-start", (_info) => topbar.show(300));
 window.addEventListener("phx:page-loading-stop", (_info) => topbar.hide());
 
-// detect and setup sort for tables
-Sort.setup();
+// Shift-clicking a sortable table header adds that column to the current sort
+// (see sort_link in core_components.ex) instead of opening a new window.
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("a[data-additive-href]");
+
+  if (link && event.shiftKey) {
+    event.preventDefault();
+    window.location.assign(link.dataset.additiveHref);
+  }
+});
 
 // connect if there are any LiveViews on the page
 liveSocket.connect();

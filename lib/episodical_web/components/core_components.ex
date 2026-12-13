@@ -468,12 +468,14 @@ defmodule EpisodicalWeb.CoreComponents do
     default: &Function.identity/1,
     doc: "the function for mapping each row before calling the :col and :action slots"
 
+  attr :sorting, EpisodicalWeb.Sorting,
+    default: nil,
+    doc: "server-side sort state; columns with a sort_field get sortable headers"
+
   slot :col, required: true do
     attr :class, :string
     attr :label, :string
-    attr :sort_name, :string
-    attr :sort_value, :string
-    attr :sort_key, :string
+    attr :sort_field, :string, doc: "the field this column sorts by, when the table has sorting"
   end
 
   slot :action, doc: "the slot for showing user actions in the last table column"
@@ -486,16 +488,18 @@ defmodule EpisodicalWeb.CoreComponents do
 
     ~H"""
     <div class="overflow-y-auto px-4 sm:overflow-visible sm:px-0">
-      <table class="w-[40rem] mt-2 sm:w-full sortable">
+      <table class="w-[40rem] mt-2 sm:w-full">
         <thead class="text-sm text-left leading-6 text-yellow-400">
           <tr>
-            <th :for={col <- @col} class={["p-0 pb-2 font-normal", col[:class]]}>
-              <%= if col[:sort_value] != nil do %>
-                <span class="sortable" data-sort-value={}>
-                  {col[:label]}
-                </span>
+            <th
+              :for={col <- @col}
+              class={["p-0 pb-2 font-normal", col[:class]]}
+              aria-sort={aria_sort(@sorting, col[:sort_field])}
+            >
+              <%= if @sorting && col[:sort_field] do %>
+                <.sort_link sorting={@sorting} field={col[:sort_field]} label={col[:label]} />
               <% else %>
-                {col[:label]}
+                <span class="text-yellow-600">{col[:label]}</span>
               <% end %>
             </th>
             <th :if={@action != []} class="relative p-0 pb-2 w-14">
@@ -515,7 +519,7 @@ defmodule EpisodicalWeb.CoreComponents do
               class={["relative p-0", @row_click && "hover:cursor-pointer", col[:class]]}
             >
               <div class="block py-2 pr-6">
-                {gen_td_span(assigns, @row_item.(row), col[:sort_value], col[:sort_key])}
+                <span class="absolute -inset-y-px right-0 -left-4 sm:rounded-l-xl" />
                 <span class={["relative", i == 0 && "font-semibold text-indigo-200"]}>
                   {render_slot(col, @row_item.(row))}
                 </span>
@@ -539,37 +543,43 @@ defmodule EpisodicalWeb.CoreComponents do
     """
   end
 
-  defp gen_td_span(assigns, _, nil, _) do
-    ~H"""
-    <span class="absolute -inset-y-px right-0 -left-4 sm:rounded-l-xl" />
-    """
-  end
+  attr :sorting, EpisodicalWeb.Sorting, required: true
+  attr :field, :string, required: true
+  attr :label, :string, required: true
 
-  defp gen_td_span(assigns, row, sort, key) when is_binary(sort) do
+  # A sortable column header. A plain click sorts by this column alone; the
+  # shift-click handler in app.js follows data-additive-href instead, adding
+  # the column to the current sort.
+  defp sort_link(assigns) do
     assigns =
-      assigns
-      |> assign(:row, row)
-      |> assign(:sort, sort)
-      |> assign(:key, key)
+      assign(assigns,
+        position: EpisodicalWeb.Sorting.position(assigns.sorting, assigns.field),
+        multiple: length(assigns.sorting.order) > 1
+      )
 
     ~H"""
-    <span
-      data-sort-value={gen_td_span_sort_value(@row, @sort, @key)}
-      class="absolute sorter -insert-y-px right-0 -left-4 sm:rounded-l-xl"
-    />
+    <a
+      href={EpisodicalWeb.Sorting.href(@sorting, EpisodicalWeb.Sorting.replace(@sorting, @field))}
+      data-additive-href={
+        EpisodicalWeb.Sorting.href(@sorting, EpisodicalWeb.Sorting.add(@sorting, @field))
+      }
+      class="font-semibold select-none hover:text-yellow-200"
+      title="Click to sort by this column. Shift-click to add it to the current sort."
+    >
+      {@label}<span :if={@position} class="ml-1">{if elem(@position, 1) == :asc, do: "↑", else: "↓"}<sup :if={@multiple}>{elem(@position, 0) + 1}</sup></span>
+    </a>
     """
   end
 
-  defp gen_td_span_sort_value(row, attr, key) when is_binary(key) do
-    row
-    |> Map.get(String.to_existing_atom(key))
-    |> Map.get(String.to_existing_atom(attr))
+  defp aria_sort(%EpisodicalWeb.Sorting{} = sorting, field) when is_binary(field) do
+    case EpisodicalWeb.Sorting.position(sorting, field) do
+      {0, :asc} -> "ascending"
+      {0, :desc} -> "descending"
+      _ -> nil
+    end
   end
 
-  defp gen_td_span_sort_value(row, attr, _) when is_binary(attr) do
-    row.episodic
-    |> Map.get(String.to_existing_atom(attr))
-  end
+  defp aria_sort(_sorting, _field), do: nil
 
   @doc """
   Renders a data list.

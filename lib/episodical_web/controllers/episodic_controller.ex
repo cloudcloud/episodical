@@ -6,17 +6,34 @@ defmodule EpisodicalWeb.EpisodicController do
   alias Episodical.Model.Episodic
   alias Episodical.Repo
   alias Episodical.Local
+  alias EpisodicalWeb.Sorting
 
-  def index(conn, _) do
-    episodics = Model.list_episodics()
+  # The last sort chosen on the index is remembered in the session.
+  @sort_session_key "episodics_sort"
 
-    eps =
-      Enum.map(episodics, fn x ->
-        presenter = %Episodical.Presenters.Episodic{episodic: x}
-        Episodical.Presenters.Episodic.basic(presenter)
+  def index(conn, %{"reset_sort" => _}) do
+    conn
+    |> delete_session(@sort_session_key)
+    |> redirect(to: ~p"/episodics")
+  end
+
+  def index(conn, params) do
+    {sort_params, conn} =
+      if Map.has_key?(params, "order_by") do
+        sort_params = Map.take(params, ["order_by", "order_directions"])
+        {sort_params, put_session(conn, @sort_session_key, sort_params)}
+      else
+        {get_session(conn, @sort_session_key) || %{}, conn}
+      end
+
+    {episodics, flop} = Model.list_episodics_sorted(sort_params)
+
+    sorting =
+      Sorting.from_flop(flop, Episodic.sortable_fields(), fn params ->
+        ~p"/episodics?#{params}"
       end)
 
-    render(conn, :index, episodics: eps)
+    render(conn, :index, episodics: episodics, sorting: sorting)
   end
 
   def new(conn, _params) do
