@@ -24,6 +24,78 @@ defmodule Episodical.ModelTest do
                Model.list_episodics()
     end
 
+    test "list_episodics_sorted/1 sorts by title by default" do
+      episodic_fixture(%{title: "Bravo"})
+      episodic_fixture(%{title: "Alpha"})
+      episodic_fixture(%{title: "Charlie"})
+
+      {episodics, flop} = Model.list_episodics_sorted(%{})
+
+      assert Enum.map(episodics, & &1.title) == ["Alpha", "Bravo", "Charlie"]
+      assert List.first(flop.order_by) == :title
+    end
+
+    test "list_episodics_sorted/1 sorts by several columns" do
+      episodic_fixture(%{title: "B", release_year: 2001})
+      episodic_fixture(%{title: "A", release_year: 2001})
+      episodic_fixture(%{title: "C", release_year: 1999})
+
+      {episodics, _flop} =
+        Model.list_episodics_sorted(%{
+          "order_by" => ["release_year", "title"],
+          "order_directions" => ["desc", "asc"]
+        })
+
+      assert Enum.map(episodics, & &1.title) == ["A", "B", "C"]
+    end
+
+    test "list_episodics_sorted/1 counts episodes and matched files, and sorts by them" do
+      few = episodic_fixture(%{title: "Few"})
+      many = episodic_fixture(%{title: "Many"})
+
+      episode = episode_fixture(%{season: 1, index: 1, episodic_id: few.id})
+
+      for index <- 1..3,
+          do: episode_fixture(%{season: 1, index: index, episodic_id: many.id})
+
+      {:ok, _file} =
+        Episodical.Local.create_file(%{
+          "name" => "Few.S01E01.mkv",
+          "episodic" => few,
+          "episode" => episode
+        })
+
+      {episodics, _flop} =
+        Model.list_episodics_sorted(%{
+          "order_by" => ["episode_count"],
+          "order_directions" => ["desc"]
+        })
+
+      assert [
+               %Episodic{title: "Many", episode_count: 3, file_count: 0},
+               %Episodic{title: "Few", episode_count: 1, file_count: 1}
+             ] = episodics
+
+      {episodics, _flop} =
+        Model.list_episodics_sorted(%{
+          "order_by" => ["file_count"],
+          "order_directions" => ["desc"]
+        })
+
+      assert Enum.map(episodics, & &1.title) == ["Few", "Many"]
+    end
+
+    test "list_episodics_sorted/1 ignores fields that can't be sorted" do
+      episodic_fixture(%{title: "B"})
+      episodic_fixture(%{title: "A"})
+
+      {episodics, flop} =
+        Model.list_episodics_sorted(%{"order_by" => ["overview"], "order_directions" => ["desc"]})
+
+      assert length(episodics) == 2
+      refute :overview in (flop.order_by || [])
+    end
+
     test "get_episodic!/1 returns the episodic with given id" do
       episodic = episodic_fixture()
       assert Model.get_episodic!(episodic.id) == episodic
@@ -140,6 +212,25 @@ defmodule Episodical.ModelTest do
       episodic = episodic_fixture()
       assert {:ok, %Episodic{}} = Model.delete_episodic(episodic)
       assert_raise Ecto.NoResultsError, fn -> Model.get_episodic!(episodic.id) end
+    end
+
+    test "delete_episodic/1 unlinks matched files rather than failing" do
+      episodic = episodic_fixture()
+      episode = episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+
+      {:ok, file} =
+        Episodical.Local.create_file(%{
+          "name" => "Matched.S01E01.mkv",
+          "episodic" => episodic,
+          "episode" => episode
+        })
+
+      assert {:ok, %Episodic{}} = Model.delete_episodic(episodic)
+      assert_raise Ecto.NoResultsError, fn -> Model.get_episodic!(episodic.id) end
+
+      file = Episodical.Local.get_file!(file.id)
+      assert file.episodic_id == nil
+      assert file.episode_id == nil
     end
 
     test "change_episodic/1 returns a episodic changeset" do

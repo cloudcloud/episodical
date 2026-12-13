@@ -1,5 +1,11 @@
 <.header>
   Listing Episodics
+  <:subtitle>
+    Click a column to sort by it. Shift-click to add a column to the sort.
+    <.link :if={@sorting.order != [{"title", :asc}]} href={~p"/episodics?reset_sort=1"} class="ml-2 text-indigo-200 hover:text-indigo-500">
+      Clear sort
+    </.link>
+  </:subtitle>
   <:actions>
     <.link href={~p"/episodics/new"}>
       <.button>New Episodic</.button>
@@ -7,45 +13,46 @@
   </:actions>
 </.header>
 
-<.table id="episodics" rows={@episodics} row_click={&JS.navigate(~p"/episodics/#{&1}")}>
-  <:col :let={episodic} sort_value="title" label="Title">
-    {episodic.episodic.title}
+<.table
+  id="episodics"
+  rows={@episodics}
+  sorting={@sorting}
+  row_click={&JS.navigate(~p"/episodics/#{&1}")}
+>
+  <:col :let={episodic} label="Title" sort_field="title">{episodic.title}</:col>
+  <:col :let={episodic} label="Release Year" sort_field="release_year">
+    {episodic.release_year}
   </:col>
-  <:col :let={episodic} class="number" sort_value="release_year" label="Release Year">
-    {episodic.episodic.release_year}
+  <:col :let={episodic} label="Status" sort_field="status">{episodic.status}</:col>
+  <:col :let={episodic} label="Last checked at" sort_field="last_checked_at">
+    {episodic.last_checked_at}
   </:col>
-  <:col :let={episodic} label="Status">{episodic.episodic.status}</:col>
-  <:col :let={episodic} label="Last checked at" sort_value="last_checked_at" class="date">
-    {episodic.episodic.last_checked_at}
+  <:col :let={episodic} label="Episodes" sort_field="episode_count">
+    {episodic.episode_count}
   </:col>
-  <:col
-    :let={episodic}
-    label="Episodes"
-    sort_key="episode_metadata"
-    sort_value="total_episode_count"
-    class="number"
-  >
-    0 / {episodic.episode_metadata.total_episode_count}
+  <:col :let={episodic} label="Files" sort_field="file_count">
+    {episodic.file_count} / {episodic.episode_count}
   </:col>
-  <:col :let={episodic} label="Files">
-    0 / {episodic.episode_metadata.total_episode_count}
+  <:col :let={episodic} label="Auto-check?" sort_field="should_auto_check">
+    {episodic.should_auto_check}
   </:col>
-  <:col :let={episodic} label="Auto-check?">{episodic.episodic.should_auto_check}</:col>
   <:action :let={episodic}>
     <div class="sr-only">
       <.link navigate={~p"/episodics/#{episodic}"}>Show</.link>
     </div>
     <.link
-      class="text-indigo-200
-      hover:text-slate-500"
+      class="text-indigo-200 hover:text-slate-500"
       navigate={~p"/episodics/#{episodic}/edit"}
     >
       Edit
     </.link>
+  </:action>
+  <:action :let={episodic}>
     <.link
       class="text-indigo-200 hover:text-slate-500"
-      navigate={~p"/episodics/#{episodic}"}
+      href={~p"/episodics/#{episodic}"}
       method="delete"
+      data-confirm="Are you sure?"
     >
       Delete
     </.link>

@@ -35,6 +35,80 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       conn = get(conn, ~p"/episodics")
       assert html_response(conn, 200) =~ "Listing Episodics"
     end
+
+    test "sorts by the requested columns", %{conn: conn} do
+      episodic_fixture(%{title: "Older", release_year: 1990})
+      episodic_fixture(%{title: "Newer", release_year: 2020})
+
+      response =
+        conn
+        |> get(~p"/episodics?#{%{order_by: ["release_year"], order_directions: ["desc"]}}")
+        |> html_response(200)
+
+      assert_in_order(response, ["Newer", "Older"])
+      assert response =~ ~s(aria-sort="descending")
+    end
+
+    test "header links replace the sort, and shift-click links add to it", %{conn: conn} do
+      response =
+        conn
+        |> get(~p"/episodics?#{%{order_by: ["title"], order_directions: ["asc"]}}")
+        |> html_response(200)
+
+      # Title is the primary sort, so a plain click flips it
+      flip_title = ~p"/episodics?#{EpisodicalWeb.Sorting.to_params([{"title", :desc}])}"
+      assert response =~ ~s(href="#{escape(flip_title)}")
+
+      # Shift-clicking Release Year adds it after Title
+      add_year =
+        ~p"/episodics?#{EpisodicalWeb.Sorting.to_params([{"title", :asc}, {"release_year", :asc}])}"
+
+      assert response =~ ~s(data-additive-href="#{escape(add_year)}")
+    end
+
+    test "remembers the last sort between visits", %{conn: conn} do
+      episodic_fixture(%{title: "Older", release_year: 1990})
+      episodic_fixture(%{title: "Newer", release_year: 2020})
+
+      conn = get(conn, ~p"/episodics?#{%{order_by: ["release_year"], order_directions: ["desc"]}}")
+      conn = get(conn, ~p"/episodics")
+
+      assert_in_order(html_response(conn, 200), ["Newer", "Older"])
+    end
+
+    test "clearing the sort returns to the default order", %{conn: conn} do
+      episodic_fixture(%{title: "Alpha", release_year: 2020})
+      episodic_fixture(%{title: "Zulu", release_year: 1990})
+
+      conn = get(conn, ~p"/episodics?#{%{order_by: ["release_year"], order_directions: ["asc"]}}")
+      assert html_response(conn, 200) =~ "Clear sort"
+
+      conn = get(conn, ~p"/episodics?reset_sort=1")
+      assert redirected_to(conn) == ~p"/episodics"
+
+      response = conn |> get(~p"/episodics") |> html_response(200)
+      assert_in_order(response, ["Alpha", "Zulu"])
+      refute response =~ "Clear sort"
+    end
+
+    test "shows episode and matched file counts", %{conn: conn} do
+      episodic = episodic_fixture(%{title: "Counted"})
+      episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
+
+      response = conn |> get(~p"/episodics") |> html_response(200)
+
+      assert response =~ ~r/0\s*\/\s*2/
+    end
+
+    test "has a working delete link", %{conn: conn} do
+      episodic = episodic_fixture()
+
+      response = conn |> get(~p"/episodics") |> html_response(200)
+
+      assert response =~ ~s(data-method="delete")
+      assert response =~ ~s(data-to="/episodics/#{episodic.id}")
+    end
   end
 
   describe "new episodic" do
@@ -239,6 +313,18 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
 
       %{episodic: episodic}
     end
+  end
+
+  defp escape(url), do: url |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+
+  defp assert_in_order(response, titles) do
+    positions =
+      Enum.map(titles, fn title ->
+        {position, _} = :binary.match(response, title)
+        position
+      end)
+
+    assert positions == Enum.sort(positions), "expected #{inspect(titles)} in that order"
   end
 
   defp create_episodic(_) do

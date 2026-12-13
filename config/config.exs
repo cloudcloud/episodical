@@ -17,6 +17,9 @@ config :episodical,
   temp_store: :memory,
   busy_timeout: 5000
 
+# Server-side sorting for index tables
+config :flop, repo: Episodical.Repo
+
 # Configures the endpoint
 config :episodical, EpisodicalWeb.Endpoint,
   url: [host: "localhost"],

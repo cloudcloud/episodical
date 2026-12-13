@@ -1,5 +1,6 @@
 defmodule Episodical.Model.Episodic do
   use Ecto.Schema
+  use Flop.Schema
   import Ecto.Changeset
   import Ecto.Query
 
@@ -21,12 +22,39 @@ defmodule Episodical.Model.Episodic do
           original_language: String.t(),
           next_airing: DateTime.t(),
           imdb_id: String.t(),
+          episode_count: non_neg_integer() | nil,
+          file_count: non_neg_integer() | nil,
           provider: Provider.t(),
           episodes: [Episode.t()],
           genres: [Genre.t()],
           inserted_at: DateTime.t(),
           updated_at: DateTime.t()
         }
+
+  @sortable_fields [
+    :title,
+    :release_year,
+    :status,
+    :last_checked_at,
+    :episode_count,
+    :file_count,
+    :should_auto_check
+  ]
+
+  @flop_options [
+    filterable: [],
+    sortable: @sortable_fields,
+    default_order: %{order_by: [:title], order_directions: [:asc]},
+    default_limit: false,
+    max_limit: false,
+    adapter_opts: [alias_fields: [:episode_count, :file_count]]
+  ]
+
+  @doc """
+  The fields the Episodics index can be sorted by.
+  """
+  @spec sortable_fields() :: [atom]
+  def sortable_fields, do: @sortable_fields
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -43,6 +71,10 @@ defmodule Episodical.Model.Episodic do
     field :original_language, :string
     field :next_airing, :utc_datetime
     field :imdb_id, :string
+
+    # Populated by Episodical.Model.list_episodics_sorted/1
+    field :episode_count, :integer, virtual: true
+    field :file_count, :integer, virtual: true
 
     belongs_to :provider, Episodical.External.Provider
     has_many :episodes, Episodical.Model.Episodic.Episode
