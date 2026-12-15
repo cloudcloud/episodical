@@ -107,6 +107,34 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
     end
   end
 
+  describe "when the series has no IMDB ID" do
+    test "stores the metadata with no IMDB ID" do
+      token = token_fixture()
+      episodic = episodic_fixture(provider_id: token.provider_id, external_id: "365490")
+
+      stub_get("https://api4.thetvdb.com/v4/series/365490/extended?meta=episodes&short=true", %{
+        status: "success",
+        data: %{
+          id: 365_490,
+          remoteIds: [%{sourceName: "TheMovieDB.com", id: "80864"}],
+          image: "https://example.com/365490.png",
+          status: %{name: "Ended"},
+          nextAired: "",
+          overview: "Comedy factual series",
+          originalLanguage: "eng",
+          genres: [],
+          episodes: []
+        }
+      })
+
+      assert {:ok, _episodic, 0} = EpisodicalUpdate.perform(%{"id" => episodic.id})
+
+      episodic = Episodical.Model.get_episodic!(episodic.id)
+      assert episodic.imdb_id == nil
+      assert episodic.overview == "Comedy factual series"
+    end
+  end
+
   describe "with an unsupported provider" do
     test "raises a descriptive error instead of crashing opaquely" do
       provider = provider_fixture(service_type: "otherservice")
