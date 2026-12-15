@@ -127,7 +127,8 @@ defmodule Episodical.Workers.EpisodicalUpdate do
             }
           } = results}
        ) do
-    %{"id" => imdb_id} = Enum.find(remotes, fn x -> x["sourceName"] == "IMDB" end)
+    # Not every series is listed on IMDB, so this may be nil.
+    imdb_id = Enum.find_value(remotes, fn x -> x["sourceName"] == "IMDB" && x["id"] end)
 
     date =
       case Date.from_iso8601(next_airing) do
