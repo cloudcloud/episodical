@@ -40,3 +40,6 @@ npm-debug.log
 /mnesia
 .envrc
 episodical_*.db*
+
+# Amp orb portal registrations
+.amp/portals/*

@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb for Episodical: Erlang/Elixir, Hex, compiled deps,
+# built assets, and a migrated dev database. Amp snapshots the result, so
+# this must stay idempotent and fast when re-run on a warm filesystem.
+set -euo pipefail
+
+# Pinned nixpkgs revision providing Elixir 1.18.6 on Erlang/OTP 27.
+NIXPKGS="github:NixOS/nixpkgs/082643466abda56ec087bdb1279e1e1777d9c5ca"
+
+step() {
+  local name="$1"
+  shift
+  local start=$SECONDS
+  echo "==> ${name}"
+  "$@"
+  echo "    ${name}: $((SECONDS - start))s"
+}
+
+install_toolchain() {
+  if command -v elixir >/dev/null 2>&1; then
+    elixir --short-version
+    return
+  fi
+  # inotify-tools lets Phoenix live reload watch files in `mix phx.server`.
+  nix profile add \
+    "${NIXPKGS}#beam27Packages.erlang" \
+    "${NIXPKGS}#beam27Packages.elixir_1_18" \
+    "${NIXPKGS}#inotify-tools"
+}
+
+install_hex() {
+  mix local.hex --force --if-missing
+  mix local.rebar --force --if-missing
+}
+
+# Same development-only keys as .buildkite/scripts/build.sh. Every mix
+# command loads config/dev.exs or config/test.exs, which fail without
+# ENCRYPTION_KEYS, so this must run before the first mix command.
+write_env() {
+  if [ -f .env ]; then
+    echo ".env already exists"
+    return
+  fi
+  cat >.env <<'CONFIG'
+export ENCRYPTION_KEYS=RPjCgzeIfm8L2l70HIvcj5kPBhVcCN2SRWSPYR/h7oE=
+export SECRET_KEY_BASE=iYGKSNr0jT7Z7E6z0PpzWbYiepFEPcw+wVZ+5YkpRcwIRG5lyhsOQe+K01h922Wy
+CONFIG
+}
+
+compile_env() {
+  MIX_ENV="$1" mix compile
+}
+
+build_assets() {
+  mix assets.setup
+  mix assets.build
+}
+
+# Seeds skip rows that already exist, so running them again is safe.
+prepare_dev_db() {
+  mix ecto.create --quiet
+  mix ecto.migrate --quiet
+  mix run priv/repo/seeds.exs
+}
+
+export PATH="$HOME/.nix-profile/bin:$PATH"
+
+step "Erlang and Elixir" install_toolchain
+step ".env" write_env
+step "Hex and rebar" install_hex
+step "mix deps.get" mix deps.get
+step "compile (test)" compile_env test
+step "compile (dev)" compile_env dev
+step "assets" build_assets
+step "dev database" prepare_dev_db
