@@ -782,7 +782,7 @@ defmodule Episodical.ModelTest do
     end
 
     test "the default filename pattern captures every episode of a multi-episode file" do
-      pattern = ".+\\.S(?<season>\\d+)(?<episode>(?:E\\d+)+)\\.([a-z0-9]+)"
+      pattern = ".+\\.S(?<season>\\d+)(?<episode>(?:E\\d+)+)(?:\\..*)?\\.([a-z0-9]+)$"
 
       assert Config.filename_pattern_problem(pattern) == nil
 
@@ -791,6 +791,15 @@ defmodule Episodical.ModelTest do
 
       assert %{"season" => "01", "episode" => "E05"} =
                Regex.named_captures(Regex.compile!(pattern), "The.Bear.S01E05.mkv")
+
+      assert %{"season" => "01", "episode" => "E05"} =
+               Regex.named_captures(Regex.compile!(pattern), "The.Bear.S01E05.Fishfry.mkv")
+
+      assert %{"season" => "01", "episode" => "E02E03"} =
+               Regex.named_captures(
+                 Regex.compile!(pattern),
+                 "The.Bear.S01E02E03.Fishfry.1080p.WEB.x264.mkv"
+               )
     end
 
     test "Config.filename_pattern_problem/1 names what's missing" do
