@@ -94,6 +94,60 @@ defmodule EpisodicalWeb.CoreComponents do
   end
 
   @doc """
+  Renders a drawer that slides in from the right edge. Open it with
+  `show_drawer/2`.
+
+  ## Examples
+
+      <.drawer id="details">
+        <:title>Details</:title>
+        Some details.
+      </.drawer>
+  """
+  attr :id, :string, required: true
+  slot :title, required: true
+  slot :inner_block, required: true
+
+  def drawer(assigns) do
+    ~H"""
+    <div id={@id} data-cancel={hide_drawer(@id)} class="relative z-50 hidden">
+      <div id={"#{@id}-bg"} class="bg-gray-950/80 fixed inset-0 hidden" aria-hidden="true" />
+      <div
+        class="fixed inset-y-0 right-0 flex max-w-full"
+        aria-labelledby={"#{@id}-title"}
+        role="dialog"
+        aria-modal="true"
+      >
+        <.focus_wrap
+          id={"#{@id}-container"}
+          phx-window-keydown={JS.exec("data-cancel", to: "##{@id}")}
+          phx-key="escape"
+          phx-click-away={JS.exec("data-cancel", to: "##{@id}")}
+          class="hidden h-full w-screen max-w-lg overflow-y-auto bg-gray-900 p-6 text-zinc-200 shadow-lg shadow-black/40 ring-1 ring-zinc-700/50"
+        >
+          <div class="flex items-start justify-between gap-4">
+            <h2 id={"#{@id}-title"} class="text-lg font-semibold text-indigo-200">
+              {render_slot(@title)}
+            </h2>
+            <button
+              phx-click={JS.exec("data-cancel", to: "##{@id}")}
+              type="button"
+              class="-m-3 flex-none p-3 text-zinc-400 opacity-70 hover:opacity-100"
+              aria-label={gettext("close")}
+            >
+              <Heroicons.icon name="x-mark" class="h-5 w-5" />
+            </button>
+          </div>
+          <div id={"#{@id}-content"} class="mt-6">
+            {render_slot(@inner_block)}
+          </div>
+        </.focus_wrap>
+      </div>
+    </div>
+    """
+  end
+
+  @doc """
   Renders flash notices.
 
   ## Examples
@@ -760,6 +814,41 @@ defmodule EpisodicalWeb.CoreComponents do
       transition: {"transition-all transform ease-in duration-200", "opacity-100", "opacity-0"}
     )
     |> hide("##{id}-container")
+    |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})
+    |> JS.remove_class("overflow-hidden", to: "body")
+    |> JS.pop_focus()
+  end
+
+  def show_drawer(js \\ %JS{}, id) when is_binary(id) do
+    js
+    |> JS.show(to: "##{id}")
+    |> JS.show(
+      to: "##{id}-bg",
+      time: 300,
+      transition: {"transition-opacity ease-out duration-300", "opacity-0", "opacity-100"}
+    )
+    |> JS.show(
+      to: "##{id}-container",
+      time: 300,
+      transition:
+        {"transition transform ease-out duration-300", "translate-x-full", "translate-x-0"}
+    )
+    |> JS.add_class("overflow-hidden", to: "body")
+    |> JS.focus_first(to: "##{id}-content")
+  end
+
+  def hide_drawer(js \\ %JS{}, id) do
+    js
+    |> JS.hide(
+      to: "##{id}-bg",
+      transition: {"transition-opacity ease-in duration-200", "opacity-100", "opacity-0"}
+    )
+    |> JS.hide(
+      to: "##{id}-container",
+      time: 200,
+      transition:
+        {"transition transform ease-in duration-200", "translate-x-0", "translate-x-full"}
+    )
     |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})
     |> JS.remove_class("overflow-hidden", to: "body")
     |> JS.pop_focus()

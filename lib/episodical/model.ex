@@ -631,9 +631,7 @@ defmodule Episodical.Model do
 
   # Returns true once saved, or the reason the file couldn't be saved.
   defp save_matched_file(episodic, episode_id, filename) do
-    episode =
-      Episodical.Model.get_episode!(episode_id)
-      |> Repo.preload(:file)
+    episode = Episodical.Model.get_episode!(episode_id)
 
     result =
       Local.get_or_insert_file(%{

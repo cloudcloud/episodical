@@ -284,6 +284,62 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       response = conn |> get(~p"/episodics/#{episodic}") |> html_response(200)
       assert response =~ filename
     end
+
+    test "lists every file matched to an episode in its drawer", %{conn: conn} do
+      episodic = episodic_fixture(%{title: "Two Copies"})
+      episode = episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+
+      episodic = Repo.preload(episodic, [:episodes, :path])
+      matches = %{"season" => "1", "episode" => "1"}
+      mkv = "/media/Two Copies/Season 1/Two.Copies.S01E01.mkv"
+      avi = "/media/Two Copies/Season 1/Two.Copies.S01E01.avi"
+      assert Episodical.Model.file_find_matching_episode(episodic, matches, mkv)
+      assert Episodical.Model.file_find_matching_episode(episodic, matches, avi)
+
+      response = conn |> get(~p"/episodics/#{episodic}") |> html_response(200)
+      drawer = response |> Floki.parse_document!() |> Floki.find("#episode-files-#{episode.id}")
+
+      assert Floki.text(drawer) =~ "Two.Copies.S01E01.mkv"
+      assert Floki.text(drawer) =~ "Two.Copies.S01E01.avi"
+      assert length(Floki.find(drawer, ~s(a[data-method="delete"]))) == 2
+    end
+  end
+
+  describe "unmatch file" do
+    setup [:create_episodic]
+
+    test "removes the match and keeps the episode's other files", %{
+      conn: conn,
+      episodic: episodic
+    } do
+      episode = episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+      episodic = Repo.preload(episodic, [:episodes, :path])
+      matches = %{"season" => "1", "episode" => "1"}
+      assert Episodical.Model.file_find_matching_episode(episodic, matches, "/media/A.S01E01.mkv")
+      assert Episodical.Model.file_find_matching_episode(episodic, matches, "/media/A.S01E01.avi")
+
+      [avi, mkv] = Repo.preload(episode, :files).files |> Enum.sort_by(& &1.name)
+
+      conn = delete(conn, ~p"/episodics/#{episodic}/files/#{mkv.id}")
+      assert redirected_to(conn) == ~p"/episodics/#{episodic}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "A.S01E01.mkv"
+
+      assert [remaining] = Repo.preload(episode, :files, force: true).files
+      assert remaining.id == avi.id
+    end
+
+    test "leaves a file matched to another episodic alone", %{conn: conn, episodic: episodic} do
+      other = episodic_fixture(%{title: "Other"})
+      episode_fixture(%{season: 1, index: 1, episodic_id: other.id})
+      other = Repo.preload(other, [:episodes, :path])
+      matches = %{"season" => "1", "episode" => "1"}
+      assert Episodical.Model.file_find_matching_episode(other, matches, "/media/B.S01E01.mkv")
+      [file] = Repo.preload(other, :files).files
+
+      conn = delete(conn, ~p"/episodics/#{episodic}/files/#{file.id}")
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Unable"
+      assert Repo.reload(file)
+    end
   end
 
   describe "path association" do

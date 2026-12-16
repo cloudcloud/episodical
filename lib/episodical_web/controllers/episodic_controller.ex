@@ -1,6 +1,8 @@
 defmodule EpisodicalWeb.EpisodicController do
   use EpisodicalWeb, :controller
 
+  import Ecto.Query, only: [from: 2]
+
   alias Episodical.External
   alias Episodical.Model
   alias Episodical.Model.Episodic
@@ -121,7 +123,13 @@ defmodule EpisodicalWeb.EpisodicController do
   def show(conn, %{"id" => id}) do
     episodic =
       Model.get_episodic!(id)
-      |> Repo.preload([:provider, :genres, :path, :files, episodes: [:file]])
+      |> Repo.preload([
+        :provider,
+        :genres,
+        :path,
+        :files,
+        episodes: [files: from(f in Local.File, order_by: f.name)]
+      ])
 
     presenter = %Episodical.Presenters.Episodic{episodic: episodic, seasons: %{}, genres: %{}}
     render(conn, :show, episodic: Episodical.Presenters.Episodic.present(presenter))
@@ -195,6 +203,24 @@ defmodule EpisodicalWeb.EpisodicController do
       _ ->
         conn
         |> put_flash(:error, "Unable to mark episode watched!")
+        |> redirect(to: ~p"/episodics/#{id}")
+    end
+  end
+
+  # Removes a file's match to its episode. Only the record linking them is
+  # deleted; the file stays on disk.
+  def unmatch_file(conn, %{"episodic_id" => id, "file_id" => file_id}) do
+    file = Local.get_file!(file_id)
+
+    with true <- file.episodic_id == id,
+         {:ok, _file} <- Local.delete_file(file) do
+      conn
+      |> put_flash(:info, "Removed the match for #{Path.basename(file.name)}.")
+      |> redirect(to: ~p"/episodics/#{id}")
+    else
+      _ ->
+        conn
+        |> put_flash(:error, "Unable to remove the matched file!")
         |> redirect(to: ~p"/episodics/#{id}")
     end
   end
