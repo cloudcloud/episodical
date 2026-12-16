@@ -841,6 +841,26 @@ defmodule Episodical.ModelTest do
       assert Config.filename_pattern_problem("S(?<season>\\d+)E(\\d+)") =~ "named episode group"
     end
 
+    test "Config.video_extensions/1 accepts commas, spaces, dots, and any case" do
+      assert Config.video_extensions(" MKV,.mp4  avi,,mkv\n.Ts ") == ~w(.mkv .mp4 .avi .ts)
+    end
+
+    test "update_config/2 only accepts a usable list of video extensions" do
+      config = config_fixture(:episodic_video_extensions)
+
+      assert {:ok, %Config{value: "mkv, webm"}} =
+               Model.update_config(config, %{value: "mkv, webm"})
+
+      assert {:error, changeset} = Model.update_config(config, %{value: " , . "})
+
+      assert %{value: ["must list at least one extension, such as mkv, mp4, avi"]} =
+               errors_on(changeset)
+
+      assert {:error, changeset} = Model.update_config(config, %{value: "mkv, tar.gz, *"})
+      assert %{value: [message]} = errors_on(changeset)
+      assert message =~ ".tar.gz, .*"
+    end
+
     test "update_config/2 only accepts a language code for the language" do
       config = config_fixture(:episodical_language)
 

@@ -31,6 +31,7 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
       # Start from one copy of each config (the seeds and setup_data both add them)
       Repo.delete_all(Config)
       config_fixture(:episodic_path_layout)
+      config_fixture(:episodic_video_extensions)
 
       config_fixture(:episodic_filename_pattern, %{
         value: ".+\\.S(?<season>\\d+)E(?<episode>\\d+)\\.([a-z0-9]+)"

@@ -26,6 +26,15 @@ config = [
     is_active: true
   },
   %{
+    # Only files with one of these extensions are scanned as episodes, compared
+    # case-insensitively; subtitles, artwork, and .nfo files are skipped.
+    # Separate extensions with commas or spaces; leading dots are optional.
+    name: "episodic_video_extensions",
+    value:
+      "3gp, avi, divx, flv, m2ts, m4v, mkv, mov, mp4, mpeg, mpg, mts, ogm, ogv, ts, vob, webm, wmv",
+    is_active: true
+  },
+  %{
     name: "episodic_auto_update_interval",
     value: "24",
     is_active: true

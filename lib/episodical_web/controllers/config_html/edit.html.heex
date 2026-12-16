@@ -11,6 +11,11 @@
   an Episodic's content is refreshed.
 </p>
 
+<p :if={@config.name == "episodic_video_extensions"} class="mt-4 text-sm text-zinc-400">
+  The file extensions a scan treats as episodes, separated by commas, such as <code>mkv, mp4, avi</code>. Case and leading dots don't matter. Files with any other extension,
+  such as subtitles or artwork, are skipped. Changes apply to the next scan.
+</p>
+
 <.config_form changeset={@changeset} action={~p"/config/#{@config.id}"} />
 
 <.link class="text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/config"}>

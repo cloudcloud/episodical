@@ -10,6 +10,7 @@ defmodule Episodical.LocalTest do
     import Episodical.ModelFixtures
 
     @invalid_attrs %{name: nil, last_checked_at: nil, should_auto_check: nil}
+    @video_extensions ~w(.avi .mkv .mp4)
 
     test "list_paths/0 returns all paths" do
       path = path_fixture()
@@ -131,10 +132,14 @@ defmodule Episodical.LocalTest do
       assert {:error, :empty_layout} = Path.use_path_layout(%Episodical.Model.Config{value: "/"}, episodic)
     end
 
-    test "find_matching_files/2 will find some files that match a given pattern" do
+    test "find_matching_files/3 will find some files that match a given pattern" do
       path = path_fixture(%{name: "test/test_data/"})
 
-      assert Path.find_matching_files(path, [~r/^Episodic$/, ~r/^Season 1$/, ~r/^(.+)$/]) ==
+      assert Path.find_matching_files(
+               path,
+               [~r/^Episodic$/, ~r/^Season 1$/, ~r/^(.+)$/],
+               @video_extensions
+             ) ==
                {:ok,
                 [
                   "#{path.name}Episodic/Season 1/Episodic.S01E01.mkv",
@@ -142,17 +147,25 @@ defmodule Episodical.LocalTest do
                 ]}
     end
 
-    test "find_matching_files/2 will not find non-matching files" do
+    test "find_matching_files/3 will not find non-matching files" do
       path = path_fixture(%{name: "test/test_data/"})
 
-      assert Path.find_matching_files(path, [~r/^Some Ep$/, ~r/^Season 1$/, ~r/^(.+)$/]) ==
+      assert Path.find_matching_files(
+               path,
+               [~r/^Some Ep$/, ~r/^Season 1$/, ~r/^(.+)$/],
+               @video_extensions
+             ) ==
                {:ok, []}
     end
 
-    test "find_matching_files/2 will return symlinks if found" do
+    test "find_matching_files/3 will return symlinks if found" do
       path = path_fixture(%{name: "test/test_data/"})
 
-      assert Path.find_matching_files(path, [~r/^Other Ep$/, ~r/^Season 1$/, ~r/^(.+)$/]) ==
+      assert Path.find_matching_files(
+               path,
+               [~r/^Other Ep$/, ~r/^Season 1$/, ~r/^(.+)$/],
+               @video_extensions
+             ) ==
                {:ok,
                 [
                   "#{path.name}Other Ep/Season 1/Other.Ep.S01E01.mkv",
@@ -161,11 +174,15 @@ defmodule Episodical.LocalTest do
                 ]}
     end
 
-    test "find_matching_files/2 finds files across every matching season folder" do
+    test "find_matching_files/3 finds files across every matching season folder" do
       path = path_fixture(%{name: "test/test_data/"})
 
       assert {:ok, files} =
-               Path.find_matching_files(path, [~r/^Episodic$/, ~r/^Season \d+$/, ~r/^(.+)$/])
+               Path.find_matching_files(
+                 path,
+                 [~r/^Episodic$/, ~r/^Season \d+$/, ~r/^(.+)$/],
+                 @video_extensions
+               )
 
       assert files == [
                "#{path.name}Episodic/Season 1/Episodic.S01E01.mkv",
@@ -175,7 +192,7 @@ defmodule Episodical.LocalTest do
     end
 
     @tag :tmp_dir
-    test "find_matching_files/2 only opens folders that match the layout", %{tmp_dir: tmp_dir} do
+    test "find_matching_files/3 only opens folders that match the layout", %{tmp_dir: tmp_dir} do
       season = Elixir.Path.join([tmp_dir, "Show", "Season 1"])
       File.mkdir_p!(season)
       File.write!(Elixir.Path.join(season, "Show.S01E01.mkv"), "")
@@ -192,7 +209,11 @@ defmodule Episodical.LocalTest do
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
-          assert Path.find_matching_files(path, [~r/^Show$/, ~r/^Season \d+$/, ~r/^(.+)$/]) ==
+          assert Path.find_matching_files(
+                   path,
+                   [~r/^Show$/, ~r/^Season \d+$/, ~r/^(.+)$/],
+                   @video_extensions
+                 ) ==
                    {:ok, [Elixir.Path.join(season, "Show.S01E01.mkv")]}
         end)
 
@@ -200,7 +221,7 @@ defmodule Episodical.LocalTest do
     end
 
     @tag :tmp_dir
-    test "find_matching_files/2 returns only video files", %{tmp_dir: tmp_dir} do
+    test "find_matching_files/3 returns only files with a listed extension", %{tmp_dir: tmp_dir} do
       season = Elixir.Path.join([tmp_dir, "Show", "Season 1"])
       File.mkdir_p!(season)
 
@@ -211,12 +232,19 @@ defmodule Episodical.LocalTest do
 
       path = path_fixture(%{name: tmp_dir})
 
-      assert Path.find_matching_files(path, [~r/^Show$/, ~r/^Season \d+$/, ~r/^(.+)$/]) ==
+      assert Path.find_matching_files(
+               path,
+               [~r/^Show$/, ~r/^Season \d+$/, ~r/^(.+)$/],
+               @video_extensions
+             ) ==
                {:ok,
                 [
                   Elixir.Path.join(season, "Show.S01E01.mkv"),
                   Elixir.Path.join(season, "Show.S01E02.MP4")
                 ]}
+
+      assert Path.find_matching_files(path, [~r/^Show$/, ~r/^Season \d+$/, ~r/^(.+)$/], [".srt"]) ==
+               {:ok, [Elixir.Path.join(season, "Show.S01E01.srt")]}
     end
   end
 
@@ -330,6 +358,7 @@ defmodule Episodical.LocalTest do
     setup do
       # Start from a known config state so this test does not depend on seeded values.
       Episodical.Repo.delete_all(Episodical.Model.Config)
+      config_fixture(:episodic_video_extensions)
 
       config_fixture(:episodic_path_layout, %{
         value: ":upper_word_title/:upper_word_season/:files"
@@ -382,6 +411,7 @@ defmodule Episodical.LocalTest do
       # Anchored to the start of the name, which a full path would never match
       Episodical.Repo.delete_all(Episodical.Model.Config)
       config_fixture(:episodic_path_layout)
+      config_fixture(:episodic_video_extensions)
 
       config_fixture(:episodic_filename_pattern, %{
         value: "^Episodic\\.S(?<season>\\d+)E(?<episode>\\d+)\\.(mkv|avi)$"
@@ -425,6 +455,7 @@ defmodule Episodical.LocalTest do
     test "links a file covering several episodes to each of them", %{tmp_dir: tmp_dir} do
       Episodical.Repo.delete_all(Episodical.Model.Config)
       config_fixture(:episodic_path_layout)
+      config_fixture(:episodic_video_extensions)
 
       config_fixture(:episodic_filename_pattern, %{
         value: ".+\\.S(?<season>\\d+)(?<episode>(?:E\\d+)+)\\.([a-z0-9]+)"
@@ -456,6 +487,47 @@ defmodule Episodical.LocalTest do
                Enum.at(episodes, 1).id => "Show.S01E01E02.mkv",
                Enum.at(episodes, 2).id => "Show.S01E03.mkv"
              }
+    end
+
+    @tag :tmp_dir
+    test "scans only files with an extension in episodic_video_extensions", %{tmp_dir: tmp_dir} do
+      season = Elixir.Path.join([tmp_dir, "Show", "Season 1"])
+      File.mkdir_p!(season)
+      File.write!(Elixir.Path.join(season, "Show.S01E01.mkv"), "")
+      File.write!(Elixir.Path.join(season, "Show.S01E02.mp4"), "")
+      File.write!(Elixir.Path.join(season, "Show.S01E03.strm"), "")
+
+      path = path_fixture(%{name: tmp_dir})
+      episodic = episodic_fixture(%{title: "Show"})
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+      for index <- 1..3, do: episode_fixture(%{season: 1, index: index, episodic_id: episodic.id})
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+
+      # .strm isn't in the default list, and .mkv is dropped from it
+      {:ok, _} =
+        Episodical.Model.get_config_by_name!("episodic_video_extensions")
+        |> Episodical.Model.update_config(%{value: "mp4, .STRM"})
+
+      assert {:ok, 2} = Local.discover_files(episodic)
+
+      assert Enum.map(Local.list_files(), &Elixir.Path.basename(&1.name)) |> Enum.sort() ==
+               ["Show.S01E02.mp4", "Show.S01E03.strm"]
+    end
+
+    test "returns an error when the video extensions configuration lists none" do
+      path = path_fixture(%{name: "test/test_data/"})
+      episodic = episodic_fixture(%{title: "Episodic"})
+
+      {:ok, episodic} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+      episodic = Episodical.Repo.preload(episodic, [:episodes, :path])
+
+      # The Config page rejects this, but the row can still be edited directly
+      Episodical.Model.get_config_by_name!("episodic_video_extensions")
+      |> Ecto.Changeset.change(value: " , ")
+      |> Episodical.Repo.update!()
+
+      assert {:error, reason} = Local.discover_files(episodic)
+      assert reason =~ "Invalid episodic_video_extensions configuration"
     end
 
     test "returns an error when the episodic has no path associated" do

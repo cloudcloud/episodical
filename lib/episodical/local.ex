@@ -145,22 +145,25 @@ defmodule Episodical.Local do
   Takes an episodic with an associated path and discovers the files on disk that
   belong to it, linking each found file to its episode.
 
-  Folders are found with the `episodic_path_layout` config, and each file's name
-  (without its folders) is matched against `episodic_filename_pattern`.
+  Folders are found with the `episodic_path_layout` config, only files with an
+  extension listed in `episodic_video_extensions` are considered, and each
+  file's name (without its folders) is matched against
+  `episodic_filename_pattern`.
 
   Returns `{:ok, count}` where count is the number of files matched to known
   episodes, or `{:error, reason}` when discovery cannot proceed: no usable path
-  associated, the path location does not exist, or a configured pattern is not a
-  valid regex.
+  associated, the path location does not exist, or a configured pattern or
+  extension list is not usable.
   """
   @spec discover_files(Model.Episodic.t()) :: {:ok, non_neg_integer()} | {:error, String.t()}
   def discover_files(%Model.Episodic{} = episodic) do
     with {:ok, base_dir} <- fetch_base_dir(episodic),
          true <- File.dir?(base_dir),
          {:ok, layout} <- build_layout(episodic),
-         {:ok, file_match} <- build_filename_pattern() do
+         {:ok, file_match} <- build_filename_pattern(),
+         {:ok, video_extensions} <- build_video_extensions() do
       log_scan_patterns(episodic, base_dir, layout, file_match)
-      {:ok, files} = Local.Path.find_matching_files(episodic.path, layout)
+      {:ok, files} = Local.Path.find_matching_files(episodic.path, layout, video_extensions)
       match_file_to_episode(episodic, file_match, files)
     else
       {:error, reason} -> {:error, reason}
@@ -207,6 +210,17 @@ defmodule Episodical.Local do
     case Model.Config.filename_pattern_problem(pattern) do
       nil -> {:ok, Regex.compile!(pattern)}
       problem -> {:error, "Invalid episodic_filename_pattern configuration: it #{problem}"}
+    end
+  end
+
+  defp build_video_extensions do
+    value =
+      Model.get_config_by_name!("episodic_video_extensions")
+      |> Map.fetch!(:value)
+
+    case Model.Config.video_extensions_problem(value) do
+      nil -> {:ok, Model.Config.video_extensions(value)}
+      problem -> {:error, "Invalid episodic_video_extensions configuration: it #{problem}"}
     end
   end
 

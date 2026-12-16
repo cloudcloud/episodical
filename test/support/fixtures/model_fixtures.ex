@@ -149,6 +149,7 @@ defmodule Episodical.ModelFixtures do
       :episodic_filename_pattern -> ""
       :episodical_language -> "eng"
       :episodic_auto_update_interval -> "24"
+      :episodic_video_extensions -> "mkv, mp4, avi"
     end
   end
 end
