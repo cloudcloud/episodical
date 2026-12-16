@@ -63,4 +63,16 @@ defmodule Episodical.Model.Episodic.Episode do
       :overview
     ])
   end
+
+  @doc """
+  Marks the episode watched now, or unwatched when it already was. Only the
+  watched fields change, so episodes missing provider details still update.
+  """
+  def watched_changeset(episode) do
+    if episode.is_watched do
+      change(episode, is_watched: false, watched_at: nil)
+    else
+      change(episode, is_watched: true, watched_at: DateTime.utc_now())
+    end
+  end
 end
