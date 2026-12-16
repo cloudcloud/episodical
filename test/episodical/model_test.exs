@@ -109,6 +109,40 @@ defmodule Episodical.ModelTest do
       assert episodic.file_count == 1
     end
 
+    test "list_episodics_sorted/1 only counts unaired episodes that have a file" do
+      episodic = episodic_fixture(%{title: "Airing"})
+      future = DateTime.add(DateTime.utc_now(), 7, :day)
+
+      for index <- 1..2, do: episode_fixture(%{season: 1, index: index, episodic_id: episodic.id})
+
+      [early | _] =
+        for index <- 3..5,
+            do:
+              episode_fixture(%{
+                season: 1,
+                index: index,
+                released_at: future,
+                episodic_id: episodic.id
+              })
+
+      # One unaired episode already has a file (e.g. an early release)
+      {:ok, _file} =
+        Episodical.Local.create_file(%{
+          "name" => "Airing.S01E03.mkv",
+          "episodic" => episodic,
+          "episode" => early
+        })
+
+      {[episodic], _flop} =
+        Model.list_episodics_sorted(%{"order_by" => ["file_progress"]})
+
+      # Two aired episodes plus the one unaired episode with a file
+      assert episodic.episode_count == 3
+      assert episodic.file_count == 1
+      # Only the two aired episodes without a file are missing
+      assert episodic.file_progress == -2
+    end
+
     test "list_episodics_sorted/1 sorts Files by what's missing, then what's collected" do
       # {title, episodes, episodes with a file}
       for {title, episodes, collected} <- [
