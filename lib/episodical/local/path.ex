@@ -17,6 +17,11 @@ defmodule Episodical.Local.Path do
           updated_at: DateTime.t()
         }
 
+  # The file extensions a scan treats as episodes, compared case-insensitively.
+  # Anything else in a season folder, such as subtitles, artwork, or .nfo
+  # files, is ignored.
+  @video_extensions ~w(.3gp .avi .divx .flv .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .mts .ogm .ogv .ts .vob .webm .wmv)
+
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
   schema "paths" do
@@ -87,8 +92,9 @@ defmodule Episodical.Local.Path do
 
   Only folders whose names match the pattern for their depth are opened, so the
   rest of the Path (such as other series) is never read, and the walk can go no
-  deeper than the layout. Files include symlinks, even broken ones. Folders that
-  can't be read are skipped with a warning. Paths are returned sorted.
+  deeper than the layout. Only video files are returned, by extension, and they
+  include symlinks, even broken ones. Folders that can't be read are skipped
+  with a warning. Paths are returned sorted.
   """
   @spec find_matching_files(t(), [Regex.t()]) :: {:ok, [String.t()]}
   def find_matching_files(%__MODULE__{name: base}, [_ | _] = layout) do
@@ -98,7 +104,7 @@ defmodule Episodical.Local.Path do
   defp walk_layout(dir, [last]) do
     dir
     |> matching_entries(last)
-    |> Enum.filter(&file?/1)
+    |> Enum.filter(&(video?(&1) and file?(&1)))
   end
 
   defp walk_layout(dir, [part | rest]) do
@@ -119,6 +125,10 @@ defmodule Episodical.Local.Path do
         Logger.warning("Skipping unreadable folder #{dir}: #{inspect(reason)}")
         []
     end
+  end
+
+  defp video?(path) do
+    String.downcase(Elixir.Path.extname(path)) in @video_extensions
   end
 
   # A regular file, or a symlink that doesn't lead to a folder.

@@ -198,6 +198,26 @@ defmodule Episodical.LocalTest do
 
       refute log =~ "Other Show"
     end
+
+    @tag :tmp_dir
+    test "find_matching_files/2 returns only video files", %{tmp_dir: tmp_dir} do
+      season = Elixir.Path.join([tmp_dir, "Show", "Season 1"])
+      File.mkdir_p!(season)
+
+      for name <-
+            ~w(Show.S01E01.mkv Show.S01E01.srt Show.S01E01.nfo Show.S01E02.MP4 poster.jpg Show.S01E03) do
+        File.write!(Elixir.Path.join(season, name), "")
+      end
+
+      path = path_fixture(%{name: tmp_dir})
+
+      assert Path.find_matching_files(path, [~r/^Show$/, ~r/^Season \d+$/, ~r/^(.+)$/]) ==
+               {:ok,
+                [
+                  Elixir.Path.join(season, "Show.S01E01.mkv"),
+                  Elixir.Path.join(season, "Show.S01E02.MP4")
+                ]}
+    end
   end
 
   describe "files" do
