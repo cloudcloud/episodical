@@ -30,10 +30,10 @@ defmodule Episodical.Model do
   @doc """
   Returns episodics sorted by the given Flop params (`order_by` and
   `order_directions`), with `episode_count` and `file_count` populated.
-  Specials (season 0) only count towards `episode_count` once a file is linked
-  to them. `file_progress` is the sort value behind the Files column: below
-  zero (minus the missing episodes) for incomplete episodics, otherwise their
-  number of file/episode links.
+  Specials (season 0) and episodes that haven't aired yet only count towards
+  `episode_count` once a file is linked to them. `file_progress` is the sort
+  value behind the Files column: below zero (minus the missing episodes) for
+  incomplete episodics, otherwise their number of file/episode links.
 
   Unknown or unsortable fields are ignored, falling back to the default order
   (by title). Returns the episodics and the Flop describing the applied order.
@@ -43,13 +43,16 @@ defmodule Episodical.Model do
     # Each count is worked out per episodic in its own subquery, rather than by
     # joining episodes and files directly, which multiplies their rows.
     #
-    # Specials (season 0) only count once a file is linked to them: shows tend
-    # to list many specials that aren't expected to be collected.
+    # Specials (season 0) and episodes that haven't aired yet only count once
+    # a file is linked to them: shows tend to list many specials that aren't
+    # expected to be collected, and unaired episodes can't be collected yet.
+    now = DateTime.utc_now()
+
     episode_counts =
       from ep in Episode,
         left_join: f in Local.File,
         on: f.episode_id == ep.id,
-        where: ep.season != 0 or not is_nil(f.id),
+        where: (ep.season != 0 and ep.released_at <= ^now) or not is_nil(f.id),
         group_by: ep.episodic_id,
         select: %{
           episodic_id: ep.episodic_id,
