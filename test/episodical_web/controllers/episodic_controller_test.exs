@@ -356,6 +356,46 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
     end
   end
 
+  describe "watch" do
+    setup [:create_episodic]
+
+    test "toggles an episode between watched and unwatched", %{conn: conn, episodic: episodic} do
+      # Shaped like a provider-loaded episode: never watched, no overview.
+      episode =
+        Repo.insert!(%Episodical.Model.Episodic.Episode{
+          episodic_id: episodic.id,
+          season: 1,
+          index: 1,
+          title: "Pilot",
+          is_watched: false
+        })
+
+      conn = get(conn, ~p"/episodics/#{episodic}/watch/#{episode.id}")
+      assert redirected_to(conn) == ~p"/episodics/#{episodic}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) == "Marked episode watched."
+
+      watched = Repo.reload!(episode)
+      assert watched.is_watched
+      assert watched.watched_at != nil
+
+      conn = get(build_conn(), ~p"/episodics/#{episodic}/watch/#{episode.id}")
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) == "Marked episode unwatched."
+
+      unwatched = Repo.reload!(episode)
+      refute unwatched.is_watched
+      assert unwatched.watched_at == nil
+    end
+
+    test "leaves an episode from another episodic alone", %{conn: conn, episodic: episodic} do
+      other = episodic_fixture(%{title: "Other"})
+      episode = episode_fixture(%{episodic_id: other.id, is_watched: false})
+
+      conn = get(conn, ~p"/episodics/#{episodic}/watch/#{episode.id}")
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Unable"
+      refute Repo.reload!(episode).is_watched
+    end
+  end
+
   describe "refresh" do
     setup [:create_episodic_with_provider]
 

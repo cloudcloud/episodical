@@ -383,6 +383,16 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Flips an episode between watched and unwatched.
+  """
+  @spec toggle_episode_watched(Episode.t()) :: {:ok, Episode.t()} | {:error, Ecto.Changeset.t()}
+  def toggle_episode_watched(%Episode{} = episode) do
+    episode
+    |> Episode.watched_changeset()
+    |> Repo.update()
+  end
+
+  @doc """
   Deletes a episode.
   """
   @spec delete_episode(Episode.t()) :: {:ok, Episode.t()} | {:error, Ecto.Changeset.t()}

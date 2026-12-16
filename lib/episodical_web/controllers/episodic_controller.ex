@@ -184,14 +184,18 @@ defmodule EpisodicalWeb.EpisodicController do
   def watch(conn, %{"episodic_id" => id, "episode_id" => episode_id}) do
     episode = Model.get_episode!(episode_id)
 
-    if episode.episodic_id != id do
+    with true <- episode.episodic_id == id,
+         {:ok, episode} <- Model.toggle_episode_watched(episode) do
+      message = if episode.is_watched, do: "watched", else: "unwatched"
+
       conn
-      |> put_flash(:error, "Unable to mark episode watched!")
+      |> put_flash(:info, "Marked episode #{message}.")
       |> redirect(to: ~p"/episodics/#{id}")
     else
-      conn
-      |> put_flash(:info, "Toggle episode as watched.")
-      |> redirect(to: ~p"/episodics/#{id}")
+      _ ->
+        conn
+        |> put_flash(:error, "Unable to mark episode watched!")
+        |> redirect(to: ~p"/episodics/#{id}")
     end
   end
 
