@@ -66,14 +66,16 @@
     <% end %>
   </.header>
 
-  <.table rows={episodes} id={"season-#{season}"}>
+  <.table
+    rows={episodes}
+    id={"season-#{season}"}
+    row_click={&show_drawer("episode-files-#{&1.id}")}
+  >
     <:col :let={episode} label="Number" class="w-24 font-thin">{episode.index}</:col>
     <:col :let={episode} label="Title" class="min-w-64">{episode.title}</:col>
     <:col :let={episode} label="Air Date" class="w-32">{just_date(episode.released_at)}</:col>
     <:col :let={episode} label="Filename" class="min-w-64">
-      <%= if episode.file != nil do %>
-        {episode.file.name}
-      <% end %>
+      <span :for={file <- episode.files} class="block">{file.name}</span>
     </:col>
     <:col :let={episode} label="Watched?" class="w-24 font-thin">
       <%= if episode.is_watched do %>
@@ -101,6 +103,38 @@
       </.link>
     </:action>
   </.table>
+
+  <.drawer :for={episode <- episodes} id={"episode-files-#{episode.id}"}>
+    <:title>
+      Season {episode.season}, Episode {episode.index} · {episode.title}
+      <span class="block text-sm font-normal text-zinc-400">
+        {length(episode.files)} matched {if length(episode.files) == 1, do: "file", else: "files"}
+      </span>
+    </:title>
+
+    <p :if={episode.files == []} class="text-sm text-zinc-400">
+      No files are matched to this episode.
+    </p>
+
+    <ul class="divide-y divide-gray-800">
+      <li :for={file <- episode.files} class="flex items-start justify-between gap-4 py-3">
+        <div class="min-w-0">
+          <p class="break-all text-sm font-semibold text-indigo-200">
+            {Path.basename(file.name)}
+          </p>
+          <p class="break-all text-xs text-zinc-400">{Path.dirname(file.name)}</p>
+        </div>
+        <.link
+          href={~p"/episodics/#{@episodic}/files/#{file.id}"}
+          method="delete"
+          data-confirm={"Remove the match for #{Path.basename(file.name)}? The file stays on disk."}
+          class="inline-flex flex-none items-center gap-1 rounded-lg border border-rose-700 bg-rose-900/40 px-2.5 py-1 text-xs font-semibold text-rose-200 hover:bg-rose-800"
+        >
+          <Heroicons.icon name="trash" class="h-4 w-4" /> Remove
+        </.link>
+      </li>
+    </ul>
+  </.drawer>
 </div>
 
 <.link class="text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/episodics"}>

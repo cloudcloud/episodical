@@ -14,7 +14,7 @@ defmodule Episodical.Model.Episodic.Episode do
     external_id: String.t(),
     provider: Episodical.External.Provider.t(),
     episodic: Episodic.t(),
-    file: Episodical.External.File.t(),
+    files: [Episodical.Local.File.t()],
     inserted_at: DateTime.t(),
     updated_at: DateTime.t()
   }
@@ -35,7 +35,7 @@ defmodule Episodical.Model.Episodic.Episode do
 
     belongs_to :provider, Episodical.External.Provider
     belongs_to :episodic, Episodic
-    has_one :file, Episodical.Local.File
+    has_many :files, Episodical.Local.File
 
     timestamps(type: :utc_datetime_usec)
   end

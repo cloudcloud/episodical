@@ -27,6 +27,7 @@ defmodule EpisodicalWeb.Router do
 
       get "/refresh", EpisodicController, :refresh
       get "/watch/:episode_id", EpisodicController, :watch
+      delete "/files/:file_id", EpisodicController, :unmatch_file
     end
 
     resources "/providers", ProviderController do
