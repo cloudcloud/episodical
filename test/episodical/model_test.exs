@@ -545,6 +545,34 @@ defmodule Episodical.ModelTest do
       assert second_result.id == second_upcoming.id
     end
 
+    test "list_upcoming_episodes/1 skips Season 0 episodes" do
+      today = DateTime.new!(Date.utc_today(), ~T[00:00:00])
+      episodic = episodic_fixture()
+      specials_only = episodic_fixture()
+
+      episode_fixture(%{
+        episodic_id: episodic.id,
+        season: 0,
+        released_at: DateTime.add(today, 1, :day)
+      })
+
+      regular =
+        episode_fixture(%{
+          episodic_id: episodic.id,
+          season: 1,
+          released_at: DateTime.add(today, 2, :day)
+        })
+
+      episode_fixture(%{
+        episodic_id: specials_only.id,
+        season: 0,
+        released_at: DateTime.add(today, 1, :day)
+      })
+
+      assert [result] = Model.list_upcoming_episodes()
+      assert result.id == regular.id
+    end
+
     test "list_upcoming_episodes/1 respects the limit" do
       today = DateTime.new!(Date.utc_today(), ~T[00:00:00])
 
