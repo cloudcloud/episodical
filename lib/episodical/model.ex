@@ -69,9 +69,10 @@ defmodule Episodical.Model do
 
   @doc """
   Returns episodics sorted by the given Flop params (`order_by` and
-  `order_directions`), with `episode_count` and `file_count` populated.
-  Specials (season 0) and episodes that haven't aired yet only count towards
-  `episode_count` once a file is linked to them. `file_progress` is the sort
+  `order_directions`), with `episode_count`, `file_count`, and `watched_count`
+  populated. Specials (season 0) and episodes that haven't aired yet only count
+  towards `episode_count` once a file is linked to them, and `watched_count`
+  counts the watched episodes among those. `file_progress` is the sort
   value behind the Files column: below zero (minus the missing episodes) for
   incomplete episodics, otherwise their number of file/episode links.
 
@@ -98,7 +99,9 @@ defmodule Episodical.Model do
           episodic_id: ep.episodic_id,
           count: count(ep.id, :distinct),
           # Counted episodes with no file linked
-          missing: fragment("COUNT(DISTINCT CASE WHEN ? IS NULL THEN ? END)", f.id, ep.id)
+          missing: fragment("COUNT(DISTINCT CASE WHEN ? IS NULL THEN ? END)", f.id, ep.id),
+          # Counted episodes marked watched
+          watched: fragment("COUNT(DISTINCT CASE WHEN ? THEN ? END)", ep.is_watched, ep.id)
         }
 
     file_counts =
@@ -120,6 +123,7 @@ defmodule Episodical.Model do
       |> select_merge([episode_counts: ec, file_counts: fc], %{
         episode_count: selected_as(coalesce(ec.count, 0), :episode_count),
         file_count: selected_as(coalesce(fc.count, 0), :file_count),
+        watched_count: selected_as(coalesce(ec.watched, 0), :watched_count),
         # Orders the Files column: in ascending order incomplete episodics come
         # first, most missing episodes first (as minus the missing count), then
         # complete ones by their number of file/episode links (zero or more).

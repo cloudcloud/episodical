@@ -109,6 +109,39 @@ defmodule Episodical.ModelTest do
       assert episodic.file_count == 1
     end
 
+    test "list_episodics_sorted/1 counts watched episodes among the counted ones, and sorts by them" do
+      episodic_fixture(%{title: "Unwatched"})
+      watched = episodic_fixture(%{title: "Watched"})
+
+      episode =
+        episode_fixture(%{season: 1, index: 1, is_watched: true, episodic_id: watched.id})
+
+      episode_fixture(%{season: 1, index: 2, is_watched: false, episodic_id: watched.id})
+      # A watched special without a file isn't counted, so isn't counted as watched
+      episode_fixture(%{season: 0, index: 1, is_watched: true, episodic_id: watched.id})
+
+      # Two files on the one episode still count it as watched once
+      for name <- ["Watched.S01E01.mkv", "Watched.S01E01.srt"] do
+        {:ok, _file} =
+          Episodical.Local.create_file(%{
+            "name" => name,
+            "episodic" => watched,
+            "episode" => episode
+          })
+      end
+
+      {episodics, _flop} =
+        Model.list_episodics_sorted(%{
+          "order_by" => ["watched_count"],
+          "order_directions" => ["desc"]
+        })
+
+      assert [
+               %Episodic{title: "Watched", episode_count: 2, watched_count: 1},
+               %Episodic{title: "Unwatched", episode_count: 0, watched_count: 0}
+             ] = episodics
+    end
+
     test "list_episodics_sorted/1 only counts unaired episodes that have a file" do
       episodic = episodic_fixture(%{title: "Airing"})
       future = DateTime.add(DateTime.utc_now(), 7, :day)
