@@ -57,4 +57,63 @@ defmodule EpisodicalWeb.AuditControllerTest do
       assert newer < older
     end
   end
+
+  describe "index paging" do
+    # Logs action_1 (oldest) to action_<count> (newest), a minute apart.
+    defp insert_logs(count) do
+      for n <- 1..count do
+        log_fixture(%{action_taken: "action_#{n}"})
+        |> Ecto.Changeset.change(inserted_at: DateTime.add(~U[2026-01-01 00:00:00Z], n, :minute))
+        |> Episodical.Repo.update!()
+      end
+    end
+
+    defp actions(response) do
+      Regex.scan(~r/>\s*(action_\d+)\s*</, response, capture: :all_but_first)
+      |> List.flatten()
+    end
+
+    test "shows the newest 50 by default and links to the next page", %{conn: conn} do
+      insert_logs(51)
+
+      response = conn |> get(~p"/audit") |> html_response(200)
+
+      assert actions(response) == Enum.map(51..2//-1, &"action_#{&1}")
+      assert response =~ "Showing 1–50 of 51"
+      assert response =~ "Page 1 of 2"
+      assert response =~ ~s(href="/audit?page=2")
+      refute response =~ ~s(rel="prev")
+      assert response =~ ~s(<option selected value="50">50</option>)
+    end
+
+    test "shows later pages at the chosen page size", %{conn: conn} do
+      insert_logs(60)
+
+      response = conn |> get(~p"/audit?page=2&page_size=25") |> html_response(200)
+
+      assert actions(response) == Enum.map(35..11//-1, &"action_#{&1}")
+      assert response =~ "Showing 26–50 of 60"
+      assert response =~ ~s(href="/audit?page_size=25" rel="prev")
+      assert response =~ ~s(href="/audit?page=3&amp;page_size=25" rel="next")
+      assert response =~ ~s(<option selected value="25">25</option>)
+    end
+
+    test "falls back to 50 per page for sizes it doesn't offer", %{conn: conn} do
+      insert_logs(51)
+
+      response = conn |> get(~p"/audit?page_size=3") |> html_response(200)
+
+      assert length(actions(response)) == 50
+    end
+
+    test "shows the last page for a page past the end", %{conn: conn} do
+      insert_logs(30)
+
+      response = conn |> get(~p"/audit?page=9&page_size=25") |> html_response(200)
+
+      assert actions(response) == Enum.map(5..1//-1, &"action_#{&1}")
+      assert response =~ "Showing 26–30 of 30"
+      refute response =~ ~s(rel="next")
+    end
+  end
 end

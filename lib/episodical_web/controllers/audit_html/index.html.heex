@@ -1,9 +1,24 @@
 <.header>
   Audit
   <:subtitle>Actions recorded by Episodical, newest first.</:subtitle>
+  <:actions>
+    <form :if={@meta.total_count > 0} id="audit-page-size" method="get" action={~p"/audit"}>
+      <label class="flex items-center gap-2 text-sm text-zinc-400">
+        Per page
+        <select
+          name="page_size"
+          onchange="this.form.submit()"
+          class="p-1 pl-2 pr-8 rounded-md border border-gray-800 shadow-sm focus:border-zinc-400 focus:ring-0 sm:text-sm"
+        >
+          {Phoenix.HTML.Form.options_for_select(Log.page_sizes(), @meta.page_size)}
+        </select>
+      </label>
+      <noscript><.button class="ml-2">Show</.button></noscript>
+    </form>
+  </:actions>
 </.header>
 
-<p :if={@logs == []} class="mt-6 text-sm text-zinc-400">
+<p :if={@meta.total_count == 0} class="mt-6 text-sm text-zinc-400">
   No audit actions have been recorded yet.
 </p>
 
@@ -23,3 +38,5 @@
     <span class="break-all font-mono text-xs">{log.debug}</span>
   </:col>
 </.table>
+
+<.pagination :if={@meta.total_count > 0} meta={@meta} />
