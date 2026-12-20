@@ -46,6 +46,27 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// Pressing a single key follows the link that declares it with
+// aria-keyshortcuts, such as "n" for New Episodic on the Episodics index.
+// Keys typed into a field, or pressed with a modifier, are left alone.
+document.addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+
+  const target = event.target;
+  if (target.isContentEditable || target.closest("input, textarea, select")) {
+    return;
+  }
+
+  const link = document.querySelector(
+    `a[aria-keyshortcuts="${CSS.escape(event.key)}"]`,
+  );
+
+  if (link) {
+    event.preventDefault();
+    window.location.assign(link.href);
+  }
+});
+
 // connect if there are any LiveViews on the page
 liveSocket.connect();
 

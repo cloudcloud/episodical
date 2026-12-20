@@ -37,6 +37,12 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       assert html_response(conn, 200) =~ "Listing Episodics"
     end
 
+    test "pressing n opens the New Episodic page", %{conn: conn} do
+      response = conn |> get(~p"/episodics") |> html_response(200)
+
+      assert response =~ ~r/<a[^>]*href="\/episodics\/new"[^>]*aria-keyshortcuts="n"/
+    end
+
     test "sorts by the requested columns", %{conn: conn} do
       episodic_fixture(%{title: "Older", release_year: 1990})
       episodic_fixture(%{title: "Newer", release_year: 2020})
