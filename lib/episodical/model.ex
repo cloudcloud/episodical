@@ -28,6 +28,38 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Returns totals across every Episodic: the number of Episodics, of Episodes,
+  and of files matched to an Episode, and when the last successful file scan
+  finished (nil when no scan has succeeded yet). Specials (season 0) and their
+  files are left out of the counts.
+  """
+  @spec episodic_summary() :: %{
+          episodics: non_neg_integer(),
+          episodes: non_neg_integer(),
+          files: non_neg_integer(),
+          last_scan_at: DateTime.t() | nil
+        }
+  def episodic_summary do
+    last_scan_at =
+      from(l in Episodical.Audit.Log,
+        where: l.action_taken == "scan_files" and l.was_success,
+        select: max(l.inserted_at)
+      )
+      |> Repo.one()
+
+    %{
+      episodics: Repo.aggregate(Episodic, :count),
+      episodes: Repo.aggregate(from(ep in Episode, where: ep.season != 0), :count),
+      files:
+        Repo.aggregate(
+          from(f in Local.File, join: ep in assoc(f, :episode), where: ep.season != 0),
+          :count
+        ),
+      last_scan_at: last_scan_at
+    }
+  end
+
+  @doc """
   Returns episodics sorted by the given Flop params (`order_by` and
   `order_directions`), with `episode_count` and `file_count` populated.
   Specials (season 0) and episodes that haven't aired yet only count towards

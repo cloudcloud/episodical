@@ -10,6 +10,11 @@ defmodule EpisodicalWeb.Router do
     plug :put_secure_browser_headers
   end
 
+  # Every Episodic page shows the library totals in its footer.
+  pipeline :episodics do
+    plug :assign_episodic_summary
+  end
+
   pipeline :api do
     plug :accepts, ["json"]
   end
@@ -22,14 +27,6 @@ defmodule EpisodicalWeb.Router do
     resources "/artists", ArtistController
     resources "/documents", DocumentController
 
-    resources "/episodics", EpisodicController do
-      resources "/associate", EpisodicAssociateController, only: [:show, :create]
-
-      get "/refresh", EpisodicController, :refresh
-      get "/watch/:episode_id", EpisodicController, :watch
-      delete "/files/:file_id", EpisodicController, :unmatch_file
-    end
-
     resources "/providers", ProviderController do
       delete "/delete_token/:id", ProviderController, :delete_token
     end
@@ -39,6 +36,22 @@ defmodule EpisodicalWeb.Router do
     resources "/paths", PathsController
 
     get "/audit", AuditController, :index
+  end
+
+  scope "/", EpisodicalWeb do
+    pipe_through [:browser, :episodics]
+
+    resources "/episodics", EpisodicController do
+      resources "/associate", EpisodicAssociateController, only: [:show, :create]
+
+      get "/refresh", EpisodicController, :refresh
+      get "/watch/:episode_id", EpisodicController, :watch
+      delete "/files/:file_id", EpisodicController, :unmatch_file
+    end
+  end
+
+  defp assign_episodic_summary(conn, _opts) do
+    assign(conn, :episodic_summary, Episodical.Model.episodic_summary())
   end
 
   # Other scopes may use custom stacks.
