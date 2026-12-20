@@ -25,6 +25,7 @@ defmodule Episodical.Model.Episodic do
           episode_count: non_neg_integer() | nil,
           file_count: non_neg_integer() | nil,
           file_progress: integer() | nil,
+          watched_count: non_neg_integer() | nil,
           provider: Provider.t(),
           episodes: [Episode.t()],
           genres: [Genre.t()],
@@ -40,6 +41,7 @@ defmodule Episodical.Model.Episodic do
     :episode_count,
     :file_count,
     :file_progress,
+    :watched_count,
     :should_auto_check
   ]
 
@@ -49,7 +51,7 @@ defmodule Episodical.Model.Episodic do
     default_order: %{order_by: [:title], order_directions: [:asc]},
     default_limit: false,
     max_limit: false,
-    adapter_opts: [alias_fields: [:episode_count, :file_count, :file_progress]]
+    adapter_opts: [alias_fields: [:episode_count, :file_count, :file_progress, :watched_count]]
   ]
 
   @doc """
@@ -78,6 +80,7 @@ defmodule Episodical.Model.Episodic do
     field :episode_count, :integer, virtual: true
     field :file_count, :integer, virtual: true
     field :file_progress, :integer, virtual: true
+    field :watched_count, :integer, virtual: true
 
     belongs_to :provider, Episodical.External.Provider
     has_many :episodes, Episodical.Model.Episodic.Episode
