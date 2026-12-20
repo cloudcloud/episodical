@@ -130,13 +130,19 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
       episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
       episode_fixture(%{season: 1, index: 3, episodic_id: episodic.id})
-      # Specials and their files aren't counted.
+      # As on the list, specials and unaired episodes only count with a file.
+      unaired = ~U[2999-01-01 00:00:00Z]
+      episode_fixture(%{season: 1, index: 4, released_at: unaired, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 5, released_at: unaired, episodic_id: episodic.id})
       episode_fixture(%{season: 0, index: 1, episodic_id: episodic.id})
+      episode_fixture(%{season: 0, index: 2, episodic_id: episodic.id})
       episodic = Repo.preload(episodic, [:episodes, :path])
-      matches = %{"season" => "1", "episode" => "2"}
-      assert Episodical.Model.file_find_matching_episode(episodic, matches, "/media/F.S01E02.mkv")
-      special = %{"season" => "0", "episode" => "1"}
-      assert Episodical.Model.file_find_matching_episode(episodic, special, "/media/F.S00E01.mkv")
+
+      for {season, episode} <- [{"1", "2"}, {"1", "5"}, {"0", "1"}] do
+        matches = %{"season" => season, "episode" => episode}
+        file = "/media/F.S0#{season}E0#{episode}.mkv"
+        assert Episodical.Model.file_find_matching_episode(episodic, matches, file)
+      end
 
       # Only a scan that succeeded counts, so the later failed scan and other
       # actions are ignored.
@@ -161,7 +167,7 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
           |> String.replace(~r/\s+/, " ")
 
         assert footer =~ "2 Episodics"
-        assert footer =~ "3 Episodes (1 file)"
+        assert footer =~ "5 Episodes (3 files)"
         assert footer =~ "Last scan: 2026-03-04 05:06 UTC"
       end
     end
