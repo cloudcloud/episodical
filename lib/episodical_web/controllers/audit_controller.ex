@@ -4,12 +4,16 @@ defmodule EpisodicalWeb.AuditController do
   alias Episodical.Audit
   alias Episodical.Model
 
-  def index(conn, _params) do
-    logs = Audit.list_logs()
+  def index(conn, params) do
+    {logs, meta} = Audit.list_logs_paged(params)
 
     episodic_ids =
       for %{entity_type: "episodic", entity_id: id} <- logs, uniq: true, do: id
 
-    render(conn, :index, logs: logs, episodics: Model.episodic_titles(episodic_ids))
+    render(conn, :index,
+      logs: logs,
+      meta: meta,
+      episodics: Model.episodic_titles(episodic_ids)
+    )
   end
 end

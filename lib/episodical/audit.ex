@@ -24,6 +24,37 @@ defmodule Episodical.Audit do
   end
 
   @doc """
+  Returns one page of logs, newest first, and the `Flop.Meta` describing it.
+
+  Takes Flop's `page` and `page_size` params; any other param is ignored. A
+  page size outside `Log.page_sizes/0` falls back to `Log.default_page_size/0`,
+  and an invalid page falls back to the first. A page past the end shows the
+  last page.
+  """
+  @spec list_logs_paged(map) :: {[Log.t()], Flop.Meta.t()}
+  def list_logs_paged(params) do
+    page_sizes = Enum.map(Log.page_sizes(), &to_string/1)
+
+    params =
+      params
+      |> Map.take(["page", "page_size"])
+      |> Map.reject(fn {key, value} -> key == "page_size" and value not in page_sizes end)
+
+    case run_logs_page(params) do
+      {[], %Flop.Meta{total_pages: last, current_page: page}} when last > 0 and page > last ->
+        run_logs_page(Map.put(params, "page", last))
+
+      result ->
+        result
+    end
+  end
+
+  defp run_logs_page(params) do
+    {:ok, result} = Flop.validate_and_run(Log, params, for: Log, replace_invalid_params: true)
+    result
+  end
+
+  @doc """
   Gets a single log.
 
   Raises `Ecto.NoResultsError` if the Log does not exist.
