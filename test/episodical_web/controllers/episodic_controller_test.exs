@@ -4,6 +4,7 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
   alias Episodical.Repo
   alias Episodical.Workers.EpisodicalUpdate
 
+  import Episodical.AuditFixtures
   import Episodical.ExternalFixtures
   import Episodical.LocalFixtures
   import Episodical.ModelFixtures
@@ -119,6 +120,65 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
 
       assert response =~ ~s(data-method="delete")
       assert response =~ ~s(data-to="/episodics/#{episodic.id}")
+    end
+  end
+
+  describe "footer" do
+    test "shows the totals and the last successful scan on every Episodic page", %{conn: conn} do
+      empty = episodic_fixture(%{title: "Empty"})
+      episodic = episodic_fixture(%{title: "Footer"})
+      episode_fixture(%{season: 1, index: 1, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 2, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 3, episodic_id: episodic.id})
+      # As on the list, specials and unaired episodes only count with a file.
+      unaired = ~U[2999-01-01 00:00:00Z]
+      episode_fixture(%{season: 1, index: 4, released_at: unaired, episodic_id: episodic.id})
+      episode_fixture(%{season: 1, index: 5, released_at: unaired, episodic_id: episodic.id})
+      episode_fixture(%{season: 0, index: 1, episodic_id: episodic.id})
+      episode_fixture(%{season: 0, index: 2, episodic_id: episodic.id})
+      episodic = Repo.preload(episodic, [:episodes, :path])
+
+      for {season, episode} <- [{"1", "2"}, {"1", "5"}, {"0", "1"}] do
+        matches = %{"season" => season, "episode" => episode}
+        file = "/media/F.S0#{season}E0#{episode}.mkv"
+        assert Episodical.Model.file_find_matching_episode(episodic, matches, file)
+      end
+
+      # Only a scan that succeeded counts, so the later failed scan and other
+      # actions are ignored.
+      at = fn log, time -> log |> Ecto.Changeset.change(inserted_at: time) |> Repo.update!() end
+      at.(log_fixture(%{action_taken: "scan_files"}), ~U[2026-03-04 05:06:07Z])
+
+      at.(
+        log_fixture(%{action_taken: "scan_files", was_success: false}),
+        ~U[2026-05-01 00:00:00Z]
+      )
+
+      at.(log_fixture(%{action_taken: "update_episodic"}), ~U[2026-06-01 00:00:00Z])
+
+      for path <- [~p"/episodics", ~p"/episodics/#{episodic}", ~p"/episodics/#{empty}/edit"] do
+        footer =
+          conn
+          |> get(path)
+          |> html_response(200)
+          |> Floki.parse_document!()
+          |> Floki.find("footer")
+          |> Floki.text()
+          |> String.replace(~r/\s+/, " ")
+
+        assert footer =~ "2 Episodics"
+        assert footer =~ "5 Episodes (3 files)"
+        assert footer =~ "Last scan: 2026-03-04 05:06 UTC"
+      end
+    end
+
+    test "says when no scan has run, and is not shown outside Episodics", %{conn: conn} do
+      footer = conn |> get(~p"/episodics") |> html_response(200) |> Floki.parse_document!()
+
+      assert Floki.text(Floki.find(footer, "footer")) =~
+               ~r/0 Episodics.*0 Episodes \(0 files\).*never/s
+
+      refute conn |> get(~p"/audit") |> html_response(200) =~ "<footer"
     end
   end
 
