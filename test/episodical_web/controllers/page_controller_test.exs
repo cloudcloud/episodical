@@ -9,6 +9,14 @@ defmodule EpisodicalWeb.PageControllerTest do
     assert html_response(conn, 200) =~ "Episodics"
   end
 
+  test "pressing e, a, or d opens Episodics, Artists, or Documents", %{conn: conn} do
+    response = conn |> get(~p"/") |> html_response(200)
+
+    assert response =~ ~r/<a[^>]*href="\/episodics"[^>]*aria-keyshortcuts="e"/
+    assert response =~ ~r/<a[^>]*href="\/artists"[^>]*aria-keyshortcuts="a"/
+    assert response =~ ~r/<a[^>]*href="\/documents"[^>]*aria-keyshortcuts="d"/
+  end
+
   test "renders the home view" do
     html =
       render_to_string(EpisodicalWeb.PageHTML, "home", "html",
