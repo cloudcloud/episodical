@@ -11,6 +11,7 @@ defmodule EpisodicalWeb.EpisodicHTML do
   attr :paths, :list, required: true
   attr :providers, :list, default: [], doc: "provider options; only shown when creating"
   attr :provider_id, :string, default: nil
+  attr :autofocus, :boolean, default: false, doc: "focus the title field when the page loads"
 
   def episodic_form(assigns)
 end
