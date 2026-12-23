@@ -47,7 +47,8 @@ document.addEventListener("click", (event) => {
 });
 
 // Pressing a single key follows the link that declares it with
-// aria-keyshortcuts, such as "n" for New Episodic on the Episodics index.
+// aria-keyshortcuts, such as "n" for New Episodic on the Episodics index, or
+// "e", "a", and "d" for Episodics, Artists, and Documents on every page.
 // Keys typed into a field, or pressed with a modifier, are left alone.
 document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
