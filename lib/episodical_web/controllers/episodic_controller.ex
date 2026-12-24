@@ -38,12 +38,18 @@ defmodule EpisodicalWeb.EpisodicController do
     render(conn, :index, episodics: episodics, sorting: sorting)
   end
 
-  def new(conn, _params) do
+  def new(conn, params) do
     paths = Local.list_paths()
     providers = External.list_providers_by_type("episodic")
 
-    # When there's only one Path or Provider, choose it by default
-    changeset = Model.change_episodic(%Episodic{path_id: only_id(paths)})
+    # The title and Path can be prefilled, such as from a folder found on a
+    # Path's page. Otherwise, when there's only one Path or Provider, choose it
+    # by default.
+    changeset =
+      Model.change_episodic(%Episodic{
+        title: params["title"],
+        path_id: params["path_id"] || only_id(paths)
+      })
 
     render(conn, :new,
       changeset: changeset,

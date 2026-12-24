@@ -65,6 +65,51 @@ defmodule Episodical.Local.Path do
     end
   end
 
+  # Each title placeholder, with how a folder name written by it reads back as
+  # a title: separators become spaces, and lowercased words are capitalised.
+  @title_placeholders [
+    {":upper_snake_word_title", "_", false},
+    {":upper_camel_word_title", "-", false},
+    {":lower_snake_word_title", "_", true},
+    {":lower_camel_word_title", "-", true},
+    {":upper_word_title", nil, false},
+    {":lower_word_title", nil, true}
+  ]
+
+  @doc """
+  Reads the title an Episodic would have for `folder` to be its first layout
+  folder, the reverse of how use_path_layout/2 fills in title placeholders. For
+  example, with `:lower_snake_word_title/...` the folder `breaking_bad` reads
+  as "Breaking Bad".
+
+  Returns `:error` when the layout's first part has no title placeholder or
+  `folder` doesn't fit it.
+  """
+  @spec title_from_folder(Model.Config.t(), String.t()) :: {:ok, String.t()} | :error
+  def title_from_folder(%Model.Config{value: value}, folder) do
+    first = value |> String.split("/", trim: true) |> List.first("")
+
+    with {placeholder, separator, capitalise?} <-
+           Enum.find(@title_placeholders, :error, fn {p, _, _} -> String.contains?(first, p) end),
+         [before, rest] <- String.split(first, placeholder, parts: 2),
+         {:ok, regex} <-
+           Regex.compile(
+             "^#{expand_layout_part(before, "")}(?<title>.+)#{expand_layout_part(rest, "")}$"
+           ),
+         %{"title" => raw} <- Regex.named_captures(regex, folder) do
+      title = if separator, do: String.replace(raw, separator, " "), else: raw
+
+      title =
+        if capitalise?,
+          do: title |> String.split(" ") |> Enum.map_join(" ", &String.capitalize/1),
+          else: title
+
+      {:ok, title}
+    else
+      _ -> :error
+    end
+  end
+
   defp expand_layout_part(part, title) do
     lower = String.downcase(title)
 

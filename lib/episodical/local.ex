@@ -171,6 +171,64 @@ defmodule Episodical.Local do
     end
   end
 
+  @doc """
+  Lists the folders directly under a Path that look like Episodics not loaded
+  yet, each with the title an Episodic for it would need.
+
+  A folder is a candidate when its title can be read back from the first part
+  of the `episodic_path_layout` config, a scan for an Episodic with that title
+  would find video files in it, and no Episodic on this Path already matches
+  it. Returns `{:error, reason}` when the Path can't be read or the configs
+  aren't usable.
+  """
+  @spec list_episodic_candidates(Local.Path.t()) ::
+          {:ok, [%{folder: String.t(), title: String.t()}]} | {:error, String.t()}
+  def list_episodic_candidates(%Local.Path{} = path) do
+    path = Repo.preload(path, :episodics)
+
+    with {:ok, names} <- list_folder(path.name),
+         %Model.Config{} = config <-
+           Model.get_config_by_name("episodic_path_layout") ||
+             {:error, "No episodic_path_layout configuration."},
+         {:ok, video_extensions} <- build_video_extensions() do
+      claimed =
+        Enum.flat_map(path.episodics, fn episodic ->
+          case Local.Path.use_path_layout(config, episodic) do
+            {:ok, [first | _]} -> [first]
+            {:error, _} -> []
+          end
+        end)
+
+      candidates =
+        names
+        |> Enum.sort()
+        |> Enum.reject(fn name -> Enum.any?(claimed, &Regex.match?(&1, name)) end)
+        |> Enum.filter(&File.dir?(Path.join(path.name, &1)))
+        |> Enum.flat_map(&episodic_candidate(path, config, video_extensions, &1))
+
+      {:ok, candidates}
+    end
+  end
+
+  defp list_folder(dir) do
+    case File.ls(dir) do
+      {:ok, names} -> {:ok, names}
+      {:error, _} -> {:error, "Path is not a valid location."}
+    end
+  end
+
+  defp episodic_candidate(path, config, video_extensions, folder) do
+    with {:ok, title} <- Local.Path.title_from_folder(config, folder),
+         {:ok, [first | _] = layout} <-
+           Local.Path.use_path_layout(config, %Model.Episodic{title: title}),
+         true <- Regex.match?(first, folder),
+         {:ok, [_ | _]} <- Local.Path.find_matching_files(path, layout, video_extensions) do
+      [%{folder: folder, title: title}]
+    else
+      _ -> []
+    end
+  end
+
   # Records exactly what a scan looks for, which is the first thing to check
   # when a scan matches fewer files than expected.
   defp log_scan_patterns(episodic, base_dir, layout, file_match) do

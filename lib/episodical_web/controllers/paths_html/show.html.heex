@@ -41,6 +41,30 @@
   <:col :let={episodic} label="Release Year">{episodic.release_year}</:col>
 </.table>
 
+<.header class="mt-10">
+  Folders not loaded yet
+  <:subtitle>
+    Folders in this path that fit the episodic path layout and hold video files, but no episodic matches.
+  </:subtitle>
+</.header>
+
+<%= case @candidates do %>
+  <% {:ok, []} -> %>
+    <p class="mt-4 text-sm text-zinc-400">Every folder that fits the layout has an episodic.</p>
+  <% {:ok, candidates} -> %>
+    <.table id="path-candidates" rows={candidates}>
+      <:col :let={candidate} label="Folder">{candidate.folder}</:col>
+      <:col :let={candidate} label="Title">{candidate.title}</:col>
+      <:action :let={candidate}>
+        <.link navigate={~p"/episodics/new?#{%{title: candidate.title, path_id: @path.id}}"}>
+          Create episodic
+        </.link>
+      </:action>
+    </.table>
+  <% {:error, reason} -> %>
+    <p class="mt-4 text-sm text-zinc-400">Folders can't be listed: {reason}</p>
+<% end %>
+
 <.link class="text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/paths"}>
   Back to paths
 </.link>

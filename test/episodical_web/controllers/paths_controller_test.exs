@@ -96,6 +96,30 @@ defmodule EpisodicalWeb.PathsControllerTest do
     end
   end
 
+  describe "show path candidates" do
+    @tag :tmp_dir
+    test "lists folders without an episodic, linking to a prefilled New Episodic",
+         %{conn: conn, tmp_dir: tmp_dir} do
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      Episodical.ModelFixtures.config_fixture(:episodic_path_layout)
+      Episodical.ModelFixtures.config_fixture(:episodic_video_extensions)
+      File.mkdir_p!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1"]))
+      File.write!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1", "The.Wire.S01E01.mkv"]), "")
+      path = path_fixture(%{name: tmp_dir})
+
+      response = conn |> get(~p"/paths/#{path}") |> html_response(200)
+
+      assert response =~ "Folders not loaded yet"
+      assert response =~ ~s(href="/episodics/new?title=The+Wire&amp;path_id=#{path.id}")
+    end
+
+    test "says why folders can't be listed", %{conn: conn} do
+      path = path_fixture(%{name: "/does/not/exist"})
+      response = conn |> get(~p"/paths/#{path}") |> html_response(200)
+      assert response =~ "Path is not a valid location."
+    end
+  end
+
   describe "delete path" do
     setup [:create_path]
 
