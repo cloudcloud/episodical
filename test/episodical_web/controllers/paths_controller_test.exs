@@ -113,6 +113,31 @@ defmodule EpisodicalWeb.PathsControllerTest do
       assert response =~ ~s(href="/episodics/new?title=The+Wire&amp;path_id=#{path.id}")
     end
 
+    @tag :tmp_dir
+    test "ignores a folder, and shows it again", %{conn: conn, tmp_dir: tmp_dir} do
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      Episodical.ModelFixtures.config_fixture(:episodic_path_layout)
+      Episodical.ModelFixtures.config_fixture(:episodic_video_extensions)
+      File.mkdir_p!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1"]))
+      File.write!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1", "The.Wire.S01E01.mkv"]), "")
+      path = path_fixture(%{name: tmp_dir})
+      create_link = ~s(href="/episodics/new?title=The+Wire)
+
+      conn = post(conn, ~p"/paths/#{path}/ignored_folders?#{%{folder: "The Wire"}}")
+      assert redirected_to(conn) == ~p"/paths/#{path}"
+
+      response = conn |> recycle() |> get(~p"/paths/#{path}") |> html_response(200)
+      refute response =~ create_link
+      assert response =~ "Ignored folders"
+
+      conn = delete(recycle(conn), ~p"/paths/#{path}/ignored_folders?#{%{folder: "The Wire"}}")
+      assert redirected_to(conn) == ~p"/paths/#{path}"
+
+      response = conn |> recycle() |> get(~p"/paths/#{path}") |> html_response(200)
+      assert response =~ create_link
+      refute response =~ "Ignored folders"
+    end
+
     test "says why folders can't be listed", %{conn: conn} do
       path = path_fixture(%{name: "/does/not/exist"})
       response = conn |> get(~p"/paths/#{path}") |> html_response(200)

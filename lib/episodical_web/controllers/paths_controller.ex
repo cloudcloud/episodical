@@ -55,6 +55,22 @@ defmodule EpisodicalWeb.PathsController do
     end
   end
 
+  def ignore_folder(conn, %{"paths_id" => id, "folder" => folder}) do
+    {:ok, path} = id |> Local.get_path!() |> Local.ignore_folder(folder)
+
+    conn
+    |> put_flash(:info, "Ignoring #{folder}.")
+    |> redirect(to: ~p"/paths/#{path}")
+  end
+
+  def unignore_folder(conn, %{"paths_id" => id, "folder" => folder}) do
+    {:ok, path} = id |> Local.get_path!() |> Local.unignore_folder(folder)
+
+    conn
+    |> put_flash(:info, "#{folder} can be loaded again.")
+    |> redirect(to: ~p"/paths/#{path}")
+  end
+
   def delete(conn, %{"id" => id}) do
     path = Local.get_path!(id)
     {:ok, _} = Local.delete_path(path)

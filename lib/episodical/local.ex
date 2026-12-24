@@ -73,6 +73,28 @@ defmodule Episodical.Local do
   end
 
   @doc """
+  Stops offering `folder` as a new Episodic on the Path's page.
+  """
+  @spec ignore_folder(Local.Path.t(), String.t()) ::
+          {:ok, Local.Path.t()} | {:error, Ecto.Changeset.t()}
+  def ignore_folder(%Local.Path{} = path, folder) do
+    path
+    |> Ecto.Changeset.change(ignored_folders: Enum.uniq(path.ignored_folders ++ [folder]))
+    |> Repo.update()
+  end
+
+  @doc """
+  Offers an ignored `folder` as a new Episodic again.
+  """
+  @spec unignore_folder(Local.Path.t(), String.t()) ::
+          {:ok, Local.Path.t()} | {:error, Ecto.Changeset.t()}
+  def unignore_folder(%Local.Path{} = path, folder) do
+    path
+    |> Ecto.Changeset.change(ignored_folders: List.delete(path.ignored_folders, folder))
+    |> Repo.update()
+  end
+
+  @doc """
   Returns the list of files.
   """
   @spec list_files() :: [Local.File.t()]
@@ -177,8 +199,8 @@ defmodule Episodical.Local do
 
   A folder is a candidate when its title can be read back from the first part
   of the `episodic_path_layout` config, a scan for an Episodic with that title
-  would find video files in it, and no Episodic on this Path already matches
-  it. Returns `{:error, reason}` when the Path can't be read or the configs
+  would find video files in it, no Episodic on this Path already matches it,
+  and it isn't one of the Path's ignored folders. Returns `{:error, reason}` when the Path can't be read or the configs
   aren't usable.
   """
   @spec list_episodic_candidates(Local.Path.t()) ::
@@ -202,6 +224,7 @@ defmodule Episodical.Local do
       candidates =
         names
         |> Enum.sort()
+        |> Enum.reject(&(&1 in path.ignored_folders))
         |> Enum.reject(fn name -> Enum.any?(claimed, &Regex.match?(&1, name)) end)
         |> Enum.filter(&File.dir?(Path.join(path.name, &1)))
         |> Enum.flat_map(&episodic_candidate(path, config, video_extensions, &1))

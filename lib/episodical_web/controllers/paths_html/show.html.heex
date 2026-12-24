@@ -60,10 +60,37 @@
           Create episodic
         </.link>
       </:action>
+      <:action :let={candidate}>
+        <.link
+          href={~p"/paths/#{@path}/ignored_folders?#{%{folder: candidate.folder}}"}
+          method="post"
+        >
+          Ignore
+        </.link>
+      </:action>
     </.table>
   <% {:error, reason} -> %>
     <p class="mt-4 text-sm text-zinc-400">Folders can't be listed: {reason}</p>
 <% end %>
+
+<div :if={@path.ignored_folders != []} class="mt-6">
+  <h2 class="text-sm font-semibold text-indigo-200">Ignored folders</h2>
+  <ul class="mt-2 divide-y divide-gray-800 text-sm text-indigo-300">
+    <li
+      :for={folder <- Enum.sort(@path.ignored_folders)}
+      class="flex items-center justify-between py-2"
+    >
+      {folder}
+      <.link
+        href={~p"/paths/#{@path}/ignored_folders?#{%{folder: folder}}"}
+        method="delete"
+        class="text-indigo-200 hover:text-indigo-500"
+      >
+        Show again
+      </.link>
+    </li>
+  </ul>
+</div>
 
 <.link class="text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/paths"}>
   Back to paths

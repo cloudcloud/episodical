@@ -312,6 +312,13 @@ defmodule Episodical.LocalTest do
                   %{folder: "Ozark", title: "Ozark"},
                   %{folder: "The Wire", title: "The Wire"}
                 ]}
+
+      {:ok, path} = Local.ignore_folder(path, "The Wire")
+      assert Local.list_episodic_candidates(path) == {:ok, [%{folder: "Ozark", title: "Ozark"}]}
+
+      {:ok, path} = Local.unignore_folder(Local.get_path!(path.id), "The Wire")
+      assert path.ignored_folders == []
+      assert {:ok, [_, %{folder: "The Wire"}]} = Local.list_episodic_candidates(path)
     end
 
     @tag :tmp_dir
