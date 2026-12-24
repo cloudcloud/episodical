@@ -44,45 +44,49 @@
 <.header class="mt-10">
   Folders not loaded yet
   <:subtitle>
-    Folders in this path that fit the episodic path layout and hold video files, but no episodic matches.
+    Folders in this path that fit the episodic path layout and hold video files, but no episodic matches, as of the last check.
+    <%= if @path.should_auto_check do %>
+      Checked automatically with the episodics' auto-update.
+    <% end %>
   </:subtitle>
+  <:actions>
+    <.link href={~p"/paths/#{@path}/check"} method="post">
+      <.button>Check now</.button>
+    </.link>
+  </:actions>
 </.header>
 
-<%= case @candidates do %>
-  <% {:ok, []} -> %>
-    <p class="mt-4 text-sm text-zinc-400">Every folder that fits the layout has an episodic.</p>
-  <% {:ok, candidates} -> %>
-    <.table id="path-candidates" rows={candidates}>
-      <:col :let={candidate} label="Folder">{candidate.folder}</:col>
-      <:col :let={candidate} label="Title">{candidate.title}</:col>
-      <:action :let={candidate}>
-        <.link navigate={~p"/episodics/new?#{%{title: candidate.title, path_id: @path.id}}"}>
-          Create episodic
-        </.link>
-      </:action>
-      <:action :let={candidate}>
-        <.link
-          href={~p"/paths/#{@path}/ignored_folders?#{%{folder: candidate.folder}}"}
-          method="post"
-        >
-          Ignore
-        </.link>
-      </:action>
-    </.table>
-  <% {:error, reason} -> %>
-    <p class="mt-4 text-sm text-zinc-400">Folders can't be listed: {reason}</p>
-<% end %>
+<p :if={@folders.candidates == []} class="mt-4 text-sm text-zinc-400">
+  <%= if @path.last_checked_at do %>
+    Every folder that fits the layout had an episodic when this path was last checked.
+  <% else %>
+    This path hasn't been checked yet. Check now to find its folders.
+  <% end %>
+</p>
 
-<div :if={@path.ignored_folders != []} class="mt-6">
+<.table :if={@folders.candidates != []} id="path-candidates" rows={@folders.candidates}>
+  <:col :let={folder} label="Folder">{folder.name}</:col>
+  <:col :let={folder} label="Title">{folder.title}</:col>
+  <:col :let={folder} label="Found">{Calendar.strftime(folder.first_seen_at, "%Y-%m-%d")}</:col>
+  <:action :let={folder}>
+    <.link navigate={~p"/episodics/new?#{%{title: folder.title, path_id: @path.id}}"}>
+      Create episodic
+    </.link>
+  </:action>
+  <:action :let={folder}>
+    <.link href={~p"/paths/#{@path}/folders/#{folder}/ignore"} method="post">
+      Ignore
+    </.link>
+  </:action>
+</.table>
+
+<div :if={@folders.ignored != []} class="mt-6">
   <h2 class="text-sm font-semibold text-indigo-200">Ignored folders</h2>
   <ul class="mt-2 divide-y divide-gray-800 text-sm text-indigo-300">
-    <li
-      :for={folder <- Enum.sort(@path.ignored_folders)}
-      class="flex items-center justify-between py-2"
-    >
-      {folder}
+    <li :for={folder <- @folders.ignored} class="flex items-center justify-between py-2">
+      {folder.name}
       <.link
-        href={~p"/paths/#{@path}/ignored_folders?#{%{folder: folder}}"}
+        href={~p"/paths/#{@path}/folders/#{folder}/ignore"}
         method="delete"
         class="text-indigo-200 hover:text-indigo-500"
       >

@@ -59,6 +59,14 @@ defmodule Episodical.UpdateSchedulerTest do
              end)
     end
 
+    test "enqueues a check job for each auto-check path" do
+      auto = Episodical.LocalFixtures.path_fixture(%{name: "/does/not/exist"})
+      _manual = Episodical.LocalFixtures.path_fixture(%{should_auto_check: false})
+
+      assert UpdateScheduler.enqueue_pending_updates() == 1
+      assert Episodical.JobHelpers.wait_for_job(Episodical.Workers.PathCheck, %{"id" => auto.id})
+    end
+
     test "enqueues nothing when no episodic has auto-check enabled" do
       _manual = episodic_fixture(should_auto_check: false)
 

@@ -96,16 +96,13 @@ defmodule EpisodicalWeb.PathsControllerTest do
     end
   end
 
-  describe "show path candidates" do
-    @tag :tmp_dir
-    test "lists folders without an episodic, linking to a prefilled New Episodic",
-         %{conn: conn, tmp_dir: tmp_dir} do
-      Episodical.Repo.delete_all(Episodical.Model.Config)
-      Episodical.ModelFixtures.config_fixture(:episodic_path_layout)
-      Episodical.ModelFixtures.config_fixture(:episodic_video_extensions)
-      File.mkdir_p!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1"]))
-      File.write!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1", "The.Wire.S01E01.mkv"]), "")
-      path = path_fixture(%{name: tmp_dir})
+  describe "path folders" do
+    @describetag :tmp_dir
+    setup [:create_series_folder]
+
+    test "lists the folders from the last check, linking to a prefilled New Episodic",
+         %{conn: conn, path: path} do
+      {:ok, 1} = Episodical.Local.check_path(path)
 
       response = conn |> get(~p"/paths/#{path}") |> html_response(200)
 
@@ -113,24 +110,43 @@ defmodule EpisodicalWeb.PathsControllerTest do
       assert response =~ ~s(href="/episodics/new?title=The+Wire&amp;path_id=#{path.id}")
     end
 
-    @tag :tmp_dir
-    test "ignores a folder, and shows it again", %{conn: conn, tmp_dir: tmp_dir} do
-      Episodical.Repo.delete_all(Episodical.Model.Config)
-      Episodical.ModelFixtures.config_fixture(:episodic_path_layout)
-      Episodical.ModelFixtures.config_fixture(:episodic_video_extensions)
-      File.mkdir_p!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1"]))
-      File.write!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1", "The.Wire.S01E01.mkv"]), "")
-      path = path_fixture(%{name: tmp_dir})
+    test "says when the path hasn't been checked", %{conn: conn, path: path} do
+      {:ok, path} = Episodical.Local.update_path(path, %{last_checked_at: nil})
+
+      response = conn |> get(~p"/paths/#{path}") |> html_response(200)
+
+      assert response =~ "been checked yet"
+      refute response =~ "/episodics/new?title=The+Wire"
+    end
+
+    test "Check now checks the path in the background", %{conn: conn, path: path} do
+      conn = post(conn, ~p"/paths/#{path}/check")
+
+      assert redirected_to(conn) == ~p"/paths/#{path}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Audit page"
+      assert Episodical.JobHelpers.wait_for_job(Episodical.Workers.PathCheck, %{"id" => path.id})
+
+      assert %{candidates: [%{name: "The Wire"}]} = Episodical.Local.list_path_folders(path)
+
+      assert [%{action_taken: "check_path", was_success: true, debug: debug}] =
+               Episodical.Repo.all(Episodical.Audit.Log)
+
+      assert debug =~ "1 folder not loaded yet"
+    end
+
+    test "ignores a folder, and shows it again", %{conn: conn, path: path} do
+      {:ok, 1} = Episodical.Local.check_path(path)
+      %{candidates: [folder]} = Episodical.Local.list_path_folders(path)
       create_link = ~s(href="/episodics/new?title=The+Wire)
 
-      conn = post(conn, ~p"/paths/#{path}/ignored_folders?#{%{folder: "The Wire"}}")
+      conn = post(conn, ~p"/paths/#{path}/folders/#{folder}/ignore")
       assert redirected_to(conn) == ~p"/paths/#{path}"
 
       response = conn |> recycle() |> get(~p"/paths/#{path}") |> html_response(200)
       refute response =~ create_link
       assert response =~ "Ignored folders"
 
-      conn = delete(recycle(conn), ~p"/paths/#{path}/ignored_folders?#{%{folder: "The Wire"}}")
+      conn = delete(recycle(conn), ~p"/paths/#{path}/folders/#{folder}/ignore")
       assert redirected_to(conn) == ~p"/paths/#{path}"
 
       response = conn |> recycle() |> get(~p"/paths/#{path}") |> html_response(200)
@@ -138,10 +154,13 @@ defmodule EpisodicalWeb.PathsControllerTest do
       refute response =~ "Ignored folders"
     end
 
-    test "says why folders can't be listed", %{conn: conn} do
-      path = path_fixture(%{name: "/does/not/exist"})
-      response = conn |> get(~p"/paths/#{path}") |> html_response(200)
-      assert response =~ "Path is not a valid location."
+    defp create_series_folder(%{tmp_dir: tmp_dir}) do
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      Episodical.ModelFixtures.config_fixture(:episodic_path_layout)
+      Episodical.ModelFixtures.config_fixture(:episodic_video_extensions)
+      File.mkdir_p!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1"]))
+      File.write!(Elixir.Path.join([tmp_dir, "The Wire", "Season 1", "The.Wire.S01E01.mkv"]), "")
+      %{path: path_fixture(%{name: tmp_dir})}
     end
   end
 

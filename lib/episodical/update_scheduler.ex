@@ -1,7 +1,8 @@
 defmodule Episodical.UpdateScheduler do
   @moduledoc """
-  Periodically enqueues background update jobs for every Episodic that has
-  the auto-check flag enabled (`should_auto_check`).
+  Periodically enqueues background update jobs for every Episodic, and check
+  jobs for every Path, that has the auto-check flag enabled
+  (`should_auto_check`).
 
   The interval between sweeps is read from the `episodic_auto_update_interval`
   config row (a number of hours), falling back to 24 hours when the row is
@@ -9,13 +10,15 @@ defmodule Episodical.UpdateScheduler do
   made via the `/config` page take effect from the next sweep onwards without
   a restart.
 
-  Jobs are processed by `Episodical.Workers.EpisodicalUpdate`, which runs with
-  a concurrency of one; sweeps are therefore naturally throttled against the
-  external provider no matter how many jobs are queued at once.
+  Jobs are processed by `Episodical.Workers.EpisodicalUpdate` and
+  `Episodical.Workers.PathCheck`, which each run with a concurrency of one;
+  sweeps are therefore naturally throttled against the external provider and
+  the disk no matter how many jobs are queued at once.
   """
   use GenServer
   require Logger
 
+  alias Episodical.Local
   alias Episodical.Model
   alias Episodical.Model.Config
 
@@ -50,17 +53,20 @@ defmodule Episodical.UpdateScheduler do
   end
 
   @doc """
-  Enqueues a background update job for every Episodic with auto-check enabled.
+  Enqueues a background update job for every Episodic, and a check job for
+  every Path, with auto-check enabled.
 
   Returns the number of jobs enqueued.
   """
   @spec enqueue_pending_updates() :: non_neg_integer()
   def enqueue_pending_updates do
     episodics = Model.list_auto_check_episodics()
+    paths = Local.list_auto_check_paths()
 
     Enum.each(episodics, fn episodic -> Model.enqueue_episodic_update(episodic.id) end)
+    Enum.each(paths, fn path -> Local.enqueue_path_check(path.id) end)
 
-    length(episodics)
+    length(episodics) + length(paths)
   end
 
   ## GenServer callbacks
@@ -80,7 +86,7 @@ defmodule Episodical.UpdateScheduler do
     case safe_sweep() do
       {:ok, enqueued} ->
         Logger.info(
-          "Episodic auto-update sweep enqueued #{enqueued} job(s); next sweep in #{hours}h"
+          "Auto-update sweep enqueued #{enqueued} job(s); next sweep in #{hours}h"
         )
 
       :error ->

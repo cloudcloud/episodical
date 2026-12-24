@@ -312,13 +312,6 @@ defmodule Episodical.LocalTest do
                   %{folder: "Ozark", title: "Ozark"},
                   %{folder: "The Wire", title: "The Wire"}
                 ]}
-
-      {:ok, path} = Local.ignore_folder(path, "The Wire")
-      assert Local.list_episodic_candidates(path) == {:ok, [%{folder: "Ozark", title: "Ozark"}]}
-
-      {:ok, path} = Local.unignore_folder(Local.get_path!(path.id), "The Wire")
-      assert path.ignored_folders == []
-      assert {:ok, [_, %{folder: "The Wire"}]} = Local.list_episodic_candidates(path)
     end
 
     @tag :tmp_dir
@@ -337,6 +330,56 @@ defmodule Episodical.LocalTest do
 
       assert Local.list_episodic_candidates(path) ==
                {:ok, [%{folder: "the_wire", title: "The Wire"}]}
+    end
+
+    @tag :tmp_dir
+    test "check_path/1 records the folders found, keeping ignored ones", %{tmp_dir: tmp_dir} do
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      config_fixture(:episodic_path_layout)
+      config_fixture(:episodic_video_extensions)
+
+      season = fn name -> Elixir.Path.join([tmp_dir, name, "Season 1"]) end
+
+      for name <- ["The Wire", "Ozark"] do
+        File.mkdir_p!(season.(name))
+        File.write!(Elixir.Path.join(season.(name), "#{name}.S01E01.mkv"), "")
+      end
+
+      path = path_fixture(%{name: tmp_dir})
+
+      assert Local.check_path(path) == {:ok, 2}
+      assert DateTime.compare(Local.get_path!(path.id).last_checked_at, path.last_checked_at) == :gt
+
+      assert %{candidates: [ozark, wire], ignored: []} = Local.list_path_folders(path)
+      assert {ozark.name, ozark.title, wire.name} == {"Ozark", "Ozark", "The Wire"}
+      {:ok, _} = Local.set_path_folder_ignored(wire, true)
+
+      # Ozark leaves the disk and Fargo arrives. The Wire stays ignored.
+      File.rm_rf!(Elixir.Path.join(tmp_dir, "Ozark"))
+      File.mkdir_p!(season.("Fargo"))
+      File.write!(Elixir.Path.join(season.("Fargo"), "Fargo.S01E01.mkv"), "")
+
+      assert Local.check_path(path) == {:ok, 1}
+      assert %{candidates: [fargo], ignored: [ignored]} = Local.list_path_folders(path)
+      assert fargo.name == "Fargo"
+      assert {ignored.id, ignored.first_seen_at} == {wire.id, wire.first_seen_at}
+
+      # Shown again, it's the same folder, first seen on the first check
+      {:ok, _} = Local.set_path_folder_ignored(ignored, false)
+      assert Local.check_path(path) == {:ok, 2}
+      assert %{candidates: [^fargo, again], ignored: []} = Local.list_path_folders(path)
+      assert {again.id, again.first_seen_at, again.is_ignored} == {wire.id, wire.first_seen_at, false}
+
+      # An Episodic for a folder hides it before the next check
+      episodic = episodic_fixture(%{title: "Fargo"})
+      {:ok, _} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+      assert %{candidates: [%{name: "The Wire"}]} = Local.list_path_folders(path)
+    end
+
+    test "check_path/1 leaves the recorded folders when the Path can't be read" do
+      path = path_fixture(%{name: "/does/not/exist"})
+      assert Local.check_path(path) == {:error, "Path is not a valid location."}
+      assert Local.get_path!(path.id).last_checked_at == path.last_checked_at
     end
 
     test "list_episodic_candidates/1 reports a missing location" do

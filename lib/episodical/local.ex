@@ -73,24 +73,114 @@ defmodule Episodical.Local do
   end
 
   @doc """
-  Stops offering `folder` as a new Episodic on the Path's page.
+  Returns the Paths with auto-check enabled, which the UpdateScheduler checks
+  for new folders on every sweep.
   """
-  @spec ignore_folder(Local.Path.t(), String.t()) ::
-          {:ok, Local.Path.t()} | {:error, Ecto.Changeset.t()}
-  def ignore_folder(%Local.Path{} = path, folder) do
-    path
-    |> Ecto.Changeset.change(ignored_folders: Enum.uniq(path.ignored_folders ++ [folder]))
-    |> Repo.update()
+  @spec list_auto_check_paths() :: [Local.Path.t()]
+  def list_auto_check_paths do
+    Repo.all(from p in Local.Path, where: p.should_auto_check == true)
   end
 
   @doc """
-  Offers an ignored `folder` as a new Episodic again.
+  Starts a background check of a Path for folders not loaded yet. The result
+  is recorded on the Audit page.
   """
-  @spec unignore_folder(Local.Path.t(), String.t()) ::
-          {:ok, Local.Path.t()} | {:error, Ecto.Changeset.t()}
-  def unignore_folder(%Local.Path{} = path, folder) do
-    path
-    |> Ecto.Changeset.change(ignored_folders: List.delete(path.ignored_folders, folder))
+  @spec enqueue_path_check(String.t()) :: term()
+  def enqueue_path_check(path_id) do
+    Que.add(Episodical.Workers.PathCheck, %{"id" => path_id})
+  end
+
+  @doc """
+  Checks a Path for folders not loaded yet (see list_episodic_candidates/1)
+  and records them as its folders, then sets the Path's last_checked_at.
+
+  A folder found again keeps the date it was first seen. A folder no longer
+  found is forgotten, unless it's ignored: ignored folders are kept so they
+  aren't offered again. Returns the number of folders found that aren't
+  ignored.
+  """
+  @spec check_path(Local.Path.t()) :: {:ok, non_neg_integer()} | {:error, String.t()}
+  def check_path(%Local.Path{} = path) do
+    with {:ok, candidates} <- list_episodic_candidates(path) do
+      now = DateTime.utc_now()
+      timestamp = DateTime.truncate(now, :second)
+      names = Enum.map(candidates, & &1.folder)
+
+      rows =
+        Enum.map(candidates, fn candidate ->
+          %{
+            id: Ecto.UUID.generate(),
+            path_id: path.id,
+            name: candidate.folder,
+            title: candidate.title,
+            first_seen_at: now,
+            inserted_at: timestamp,
+            updated_at: timestamp
+          }
+        end)
+
+      Repo.transaction(fn ->
+        from(f in Local.PathFolder,
+          where: f.path_id == ^path.id and not f.is_ignored and f.name not in ^names
+        )
+        |> Repo.delete_all()
+
+        Repo.insert_all(Local.PathFolder, rows,
+          on_conflict: {:replace, [:title, :updated_at]},
+          conflict_target: [:path_id, :name]
+        )
+
+        path |> Ecto.Changeset.change(last_checked_at: now) |> Repo.update!()
+
+        Repo.aggregate(
+          from(f in Local.PathFolder, where: f.path_id == ^path.id and not f.is_ignored),
+          :count
+        )
+      end)
+    end
+  end
+
+  @doc """
+  Returns the folders the last check of a Path recorded, sorted by name: the
+  `candidates` to offer as new Episodics and the `ignored` ones. A candidate
+  that an Episodic on the Path has matched since that check isn't offered.
+  """
+  @spec list_path_folders(Local.Path.t()) :: %{
+          candidates: [Local.PathFolder.t()],
+          ignored: [Local.PathFolder.t()]
+        }
+  def list_path_folders(%Local.Path{} = path) do
+    path = Repo.preload(path, :episodics)
+    claimed = claimed_patterns(path, Model.get_config_by_name("episodic_path_layout"))
+
+    {ignored, candidates} =
+      from(f in Local.PathFolder, where: f.path_id == ^path.id, order_by: f.name)
+      |> Repo.all()
+      |> Enum.split_with(& &1.is_ignored)
+
+    %{
+      candidates: Enum.reject(candidates, &claimed?(claimed, &1.name)),
+      ignored: ignored
+    }
+  end
+
+  @doc """
+  Gets a folder recorded on the Path with id `path_id`.
+
+  Raises `Ecto.NoResultsError` if the Path has no such folder.
+  """
+  @spec get_path_folder!(String.t(), String.t()) :: Local.PathFolder.t()
+  def get_path_folder!(path_id, id), do: Repo.get_by!(Local.PathFolder, id: id, path_id: path_id)
+
+  @doc """
+  Sets whether a Path's folder is ignored. An ignored folder isn't offered as
+  a new Episodic, and later checks keep it ignored.
+  """
+  @spec set_path_folder_ignored(Local.PathFolder.t(), boolean()) ::
+          {:ok, Local.PathFolder.t()} | {:error, Ecto.Changeset.t()}
+  def set_path_folder_ignored(%Local.PathFolder{} = folder, ignored?) do
+    folder
+    |> Ecto.Changeset.change(is_ignored: ignored?)
     |> Repo.update()
   end
 
@@ -199,8 +289,8 @@ defmodule Episodical.Local do
 
   A folder is a candidate when its title can be read back from the first part
   of the `episodic_path_layout` config, a scan for an Episodic with that title
-  would find video files in it, no Episodic on this Path already matches it,
-  and it isn't one of the Path's ignored folders. Returns `{:error, reason}` when the Path can't be read or the configs
+  would find video files in it, and no Episodic on this Path already matches
+  it. Returns `{:error, reason}` when the Path can't be read or the configs
   aren't usable.
   """
   @spec list_episodic_candidates(Local.Path.t()) ::
@@ -213,25 +303,33 @@ defmodule Episodical.Local do
            Model.get_config_by_name("episodic_path_layout") ||
              {:error, "No episodic_path_layout configuration."},
          {:ok, video_extensions} <- build_video_extensions() do
-      claimed =
-        Enum.flat_map(path.episodics, fn episodic ->
-          case Local.Path.use_path_layout(config, episodic) do
-            {:ok, [first | _]} -> [first]
-            {:error, _} -> []
-          end
-        end)
+      claimed = claimed_patterns(path, config)
 
       candidates =
         names
         |> Enum.sort()
-        |> Enum.reject(&(&1 in path.ignored_folders))
-        |> Enum.reject(fn name -> Enum.any?(claimed, &Regex.match?(&1, name)) end)
+        |> Enum.reject(&claimed?(claimed, &1))
         |> Enum.filter(&File.dir?(Path.join(path.name, &1)))
         |> Enum.flat_map(&episodic_candidate(path, config, video_extensions, &1))
 
       {:ok, candidates}
     end
   end
+
+  # The first-folder pattern of each Episodic on the Path, which the folders
+  # it owns match.
+  defp claimed_patterns(_path, nil), do: []
+
+  defp claimed_patterns(path, config) do
+    Enum.flat_map(path.episodics, fn episodic ->
+      case Local.Path.use_path_layout(config, episodic) do
+        {:ok, [first | _]} -> [first]
+        {:error, _} -> []
+      end
+    end)
+  end
+
+  defp claimed?(patterns, folder), do: Enum.any?(patterns, &Regex.match?(&1, folder))
 
   defp list_folder(dir) do
     case File.ls(dir) do

@@ -34,8 +34,9 @@ defmodule EpisodicalWeb.Router do
     resources "/config", ConfigController, only: [:index, :edit, :update]
 
     resources "/paths", PathsController do
-      post "/ignored_folders", PathsController, :ignore_folder
-      delete "/ignored_folders", PathsController, :unignore_folder
+      post "/check", PathsController, :check
+      post "/folders/:folder_id/ignore", PathsController, :ignore_folder
+      delete "/folders/:folder_id/ignore", PathsController, :unignore_folder
     end
 
     get "/audit", AuditController, :index
