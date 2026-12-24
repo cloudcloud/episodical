@@ -191,7 +191,9 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
   describe "new episodic" do
     test "renders form", %{conn: conn} do
       conn = get(conn, ~p"/episodics/new")
-      assert html_response(conn, 200) =~ "New Episodic"
+      response = html_response(conn, 200)
+      assert response =~ "New Episodic"
+      assert response =~ ~r/<input[^>]*name="episodic\[title\]"[^>]*autofocus/
     end
 
     test "selects the only Path and Provider by default", %{conn: conn} do
