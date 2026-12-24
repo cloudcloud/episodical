@@ -11,7 +11,7 @@ defmodule Episodical.Local.Path do
           name: String.t(),
           last_checked_at: DateTime.t(),
           should_auto_check: bool(),
-          ignored_folders: [String.t()],
+          folders: list(Episodical.Local.PathFolder.t()),
           files: list(Episodical.Local.File.t()),
           episodics: list(Episodical.Model.Episodic.t()),
           inserted_at: DateTime.t(),
@@ -24,11 +24,10 @@ defmodule Episodical.Local.Path do
     field :name, :string
     field :last_checked_at, :utc_datetime_usec
     field :should_auto_check, :boolean, default: false
-    # Folder names that aren't offered as new Episodics.
-    field :ignored_folders, {:array, :string}, default: []
 
     has_many :files, Episodical.Local.File
     has_many :episodics, Episodical.Model.Episodic
+    has_many :folders, Episodical.Local.PathFolder
 
     timestamps(type: :utc_datetime)
   end

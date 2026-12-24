@@ -31,7 +31,7 @@ defmodule EpisodicalWeb.PathsController do
       Local.get_path!(id)
       |> Episodical.Repo.preload(:episodics)
 
-    render(conn, :show, path: path, candidates: Local.list_episodic_candidates(path))
+    render(conn, :show, path: path, folders: Local.list_path_folders(path))
   end
 
   def edit(conn, %{"id" => id}) do
@@ -55,20 +55,32 @@ defmodule EpisodicalWeb.PathsController do
     end
   end
 
-  def ignore_folder(conn, %{"paths_id" => id, "folder" => folder}) do
-    {:ok, path} = id |> Local.get_path!() |> Local.ignore_folder(folder)
+  def check(conn, %{"paths_id" => id}) do
+    Local.enqueue_path_check(id)
 
     conn
-    |> put_flash(:info, "Ignoring #{folder}.")
-    |> redirect(to: ~p"/paths/#{path}")
+    |> put_flash(
+      :info,
+      "Check started. Folders will update shortly; results appear on the Audit page."
+    )
+    |> redirect(to: ~p"/paths/#{id}")
   end
 
-  def unignore_folder(conn, %{"paths_id" => id, "folder" => folder}) do
-    {:ok, path} = id |> Local.get_path!() |> Local.unignore_folder(folder)
+  def ignore_folder(conn, %{"paths_id" => id, "folder_id" => folder_id}) do
+    set_ignored(conn, id, folder_id, true, "Ignoring")
+  end
+
+  def unignore_folder(conn, %{"paths_id" => id, "folder_id" => folder_id}) do
+    set_ignored(conn, id, folder_id, false, "Showing again:")
+  end
+
+  defp set_ignored(conn, id, folder_id, ignored?, message) do
+    {:ok, folder} =
+      id |> Local.get_path_folder!(folder_id) |> Local.set_path_folder_ignored(ignored?)
 
     conn
-    |> put_flash(:info, "#{folder} can be loaded again.")
-    |> redirect(to: ~p"/paths/#{path}")
+    |> put_flash(:info, "#{message} #{folder.name}.")
+    |> redirect(to: ~p"/paths/#{id}")
   end
 
   def delete(conn, %{"id" => id}) do

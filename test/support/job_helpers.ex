@@ -14,10 +14,19 @@ defmodule Episodical.JobHelpers do
   """
   @spec wait_for_update(binary(), non_neg_integer()) :: boolean()
   def wait_for_update(episodic_id, timeout_ms \\ 5_000) do
+    wait_for_job(EpisodicalUpdate, %{"id" => episodic_id}, timeout_ms)
+  end
+
+  @doc """
+  Waits until a `worker` job with `arguments` has finished, whether it
+  completed or failed. Returns `true`, or `false` on timeout.
+  """
+  @spec wait_for_job(module(), map(), non_neg_integer()) :: boolean()
+  def wait_for_job(worker, arguments, timeout_ms \\ 5_000) do
     finished? =
       Enum.any?(
-        Que.Persistence.completed(EpisodicalUpdate) ++ Que.Persistence.failed(EpisodicalUpdate),
-        &(&1.arguments == %{"id" => episodic_id})
+        Que.Persistence.completed(worker) ++ Que.Persistence.failed(worker),
+        &(&1.arguments == arguments)
       )
 
     cond do
@@ -29,7 +38,7 @@ defmodule Episodical.JobHelpers do
 
       true ->
         Process.sleep(25)
-        wait_for_update(episodic_id, timeout_ms - 25)
+        wait_for_job(worker, arguments, timeout_ms - 25)
     end
   end
 
