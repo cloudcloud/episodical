@@ -221,6 +221,19 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       end
     end
 
+    test "prefills the title and Path from the query", %{conn: conn} do
+      paths = [path_fixture(%{name: "/one"}), chosen = path_fixture(%{name: "/two"})]
+
+      response =
+        conn
+        |> get(~p"/episodics/new?#{%{title: "The Wire", path_id: chosen.id}}")
+        |> html_response(200)
+
+      assert response =~ ~r/<input[^>]*name="episodic\[title\]"[^>]*value="The Wire"/
+      assert selected?(response, chosen.id)
+      refute selected?(response, hd(paths).id)
+    end
+
     test "has no Provider choice when there are no episodic providers", %{conn: conn} do
       response = conn |> get(~p"/episodics/new") |> html_response(200)
       refute response =~ ~s(name="episodic[provider_id]")

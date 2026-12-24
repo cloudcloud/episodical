@@ -248,6 +248,96 @@ defmodule Episodical.LocalTest do
     end
   end
 
+  describe "episodic candidates" do
+    alias Episodical.Local.Path
+
+    import Episodical.LocalFixtures
+    import Episodical.ModelFixtures
+
+    test "title_from_folder/2 reverses each title placeholder" do
+      for {layout, folder, title} <- [
+            {":upper_word_title/:upper_word_season/:files", "Breaking Bad", "Breaking Bad"},
+            {":lower_word_title/:files", "breaking bad", "Breaking Bad"},
+            {":upper_snake_word_title/:files", "Breaking_Bad", "Breaking Bad"},
+            {":upper_camel_word_title/:files", "Breaking-Bad", "Breaking Bad"},
+            {":lower_snake_word_title/:files", "breaking_bad", "Breaking Bad"},
+            {":lower_camel_word_title/:files", "breaking-bad", "Breaking Bad"},
+            {"TV - :upper_word_title/:files", "TV - The Wire", "The Wire"}
+          ] do
+        assert Path.title_from_folder(%Episodical.Model.Config{value: layout}, folder) ==
+                 {:ok, title},
+               "#{layout} with #{folder}"
+      end
+    end
+
+    test "title_from_folder/2 needs a title placeholder in the first layout part" do
+      config = %Episodical.Model.Config{value: "Season :numerical_season/:upper_word_title"}
+      assert Path.title_from_folder(config, "Season 1") == :error
+
+      config = %Episodical.Model.Config{value: "TV - :upper_word_title/:files"}
+      assert Path.title_from_folder(config, "Movies - Heat") == :error
+    end
+
+    @tag :tmp_dir
+    test "list_episodic_candidates/1 lists unclaimed folders with videos", %{tmp_dir: tmp_dir} do
+      # Start from one copy of each config, rather than the seeded ones
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      config_fixture(:episodic_path_layout)
+      config_fixture(:episodic_video_extensions)
+
+      for {folder, file} <- [
+            {"Claimed/Season 1", "Claimed.S01E01.mkv"},
+            {"The Wire/Season 2", "The.Wire.S02E01.mkv"},
+            {"Ozark/Season 1", "Ozark.S01E01.mkv"},
+            {"Extras/Season 1", "notes.txt"},
+            {"Loose", "Loose.S01E01.mkv"}
+          ] do
+        File.mkdir_p!(Elixir.Path.join(tmp_dir, folder))
+        File.write!(Elixir.Path.join([tmp_dir, folder, file]), "")
+      end
+
+      File.write!(Elixir.Path.join(tmp_dir, "readme.mkv"), "")
+
+      path = path_fixture(%{name: tmp_dir})
+      episodic = episodic_fixture(%{title: "Claimed"})
+      {:ok, _} = Episodical.Model.update_episodic(episodic, %{"path_id" => path.id})
+
+      # An Episodic on another Path doesn't claim this Path's folder
+      other = episodic_fixture(%{title: "Ozark"})
+      {:ok, _} = Episodical.Model.update_episodic(other, %{"path_id" => path_fixture().id})
+
+      assert Local.list_episodic_candidates(path) ==
+               {:ok,
+                [
+                  %{folder: "Ozark", title: "Ozark"},
+                  %{folder: "The Wire", title: "The Wire"}
+                ]}
+    end
+
+    @tag :tmp_dir
+    test "list_episodic_candidates/1 reads titles with the configured layout", %{tmp_dir: tmp_dir} do
+      Episodical.Repo.delete_all(Episodical.Model.Config)
+      config_fixture(:episodic_path_layout, %{value: ":lower_snake_word_title/:files"})
+      config_fixture(:episodic_video_extensions)
+
+      File.mkdir_p!(Elixir.Path.join(tmp_dir, "the_wire"))
+      File.write!(Elixir.Path.join([tmp_dir, "the_wire", "The.Wire.S01E01.mp4"]), "")
+      # Doesn't fit the layout, since the title is lowercased
+      File.mkdir_p!(Elixir.Path.join(tmp_dir, "Ozark"))
+      File.write!(Elixir.Path.join([tmp_dir, "Ozark", "Ozark.S01E01.mp4"]), "")
+
+      path = path_fixture(%{name: tmp_dir})
+
+      assert Local.list_episodic_candidates(path) ==
+               {:ok, [%{folder: "the_wire", title: "The Wire"}]}
+    end
+
+    test "list_episodic_candidates/1 reports a missing location" do
+      path = path_fixture(%{name: "/does/not/exist"})
+      assert Local.list_episodic_candidates(path) == {:error, "Path is not a valid location."}
+    end
+  end
+
   describe "files" do
     alias Episodical.Local.File
 

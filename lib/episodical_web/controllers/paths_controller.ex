@@ -31,7 +31,7 @@ defmodule EpisodicalWeb.PathsController do
       Local.get_path!(id)
       |> Episodical.Repo.preload(:episodics)
 
-    render(conn, :show, path: path)
+    render(conn, :show, path: path, candidates: Local.list_episodic_candidates(path))
   end
 
   def edit(conn, %{"id" => id}) do
