@@ -14,6 +14,7 @@ defmodule Episodical.Local.Path do
           folders: list(Episodical.Local.PathFolder.t()),
           files: list(Episodical.Local.File.t()),
           episodics: list(Episodical.Model.Episodic.t()),
+          artists: list(Episodical.Model.Artist.t()),
           inserted_at: DateTime.t(),
           updated_at: DateTime.t()
         }
@@ -27,6 +28,7 @@ defmodule Episodical.Local.Path do
 
     has_many :files, Episodical.Local.File
     has_many :episodics, Episodical.Model.Episodic
+    has_many :artists, Episodical.Model.Artist
     has_many :folders, Episodical.Local.PathFolder
 
     timestamps(type: :utc_datetime)

@@ -1,6 +1,7 @@
 defmodule EpisodicalWeb.ArtistControllerTest do
   use EpisodicalWeb.ConnCase
 
+  import Episodical.LocalFixtures
   import Episodical.ModelFixtures
 
   # Last checked at is set by the app, so it isn't needed to create an Artist
@@ -25,6 +26,35 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       assert response =~ "New Artist"
       assert response =~ ~r/<input[^>]*name="artist\[name\]"[^>]*autofocus/
       refute response =~ "artist[last_checked_at]"
+    end
+
+    test "selects the only Path by default", %{conn: conn} do
+      path = path_fixture()
+
+      response = conn |> get(~p"/artists/new") |> html_response(200)
+
+      assert response =~ ~s(name="artist[path_id]")
+      assert selected?(response, path.id)
+    end
+
+    test "doesn't choose when there are several Paths", %{conn: conn} do
+      paths = [path_fixture(%{name: "/one"}), path_fixture(%{name: "/two"})]
+
+      response = conn |> get(~p"/artists/new") |> html_response(200)
+
+      for path <- paths do
+        assert response =~ ~s(value="#{path.id}")
+        refute selected?(response, path.id)
+      end
+    end
+
+    test "prefills the Path from the query", %{conn: conn} do
+      [other, chosen] = [path_fixture(%{name: "/one"}), path_fixture(%{name: "/two"})]
+
+      response = conn |> get(~p"/artists/new?#{%{path_id: chosen.id}}") |> html_response(200)
+
+      assert selected?(response, chosen.id)
+      refute selected?(response, other.id)
     end
   end
 
@@ -83,6 +113,56 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       end
     end
   end
+
+  describe "path association" do
+    setup [:create_artist]
+
+    test "create associates the chosen path and shows it", %{conn: conn} do
+      path = path_fixture(%{name: "/media/music"})
+      conn = post(conn, ~p"/artists", artist: Map.put(@create_attrs, :path_id, path.id))
+
+      assert %{id: id} = redirected_params(conn)
+      assert Episodical.Model.get_artist!(id).path_id == path.id
+
+      response = build_conn() |> get(~p"/artists/#{id}") |> html_response(200)
+      assert response =~ ~s(href="/paths/#{path.id}")
+      assert response =~ "/media/music"
+    end
+
+    test "create with an unknown path renders an error", %{conn: conn} do
+      conn =
+        post(conn, ~p"/artists", artist: Map.put(@create_attrs, :path_id, Ecto.UUID.generate()))
+
+      response = html_response(conn, 200)
+      assert response =~ "New Artist"
+      assert response =~ "does not exist"
+    end
+
+    test "edit form preselects the current path", %{conn: conn, artist: artist} do
+      path = path_fixture(%{name: "/media/music"})
+      {:ok, artist} = Episodical.Model.update_artist(artist, %{"path_id" => path.id})
+
+      response = conn |> get(~p"/artists/#{artist}/edit") |> html_response(200)
+
+      assert response =~ "No path"
+      assert selected?(response, path.id)
+    end
+
+    test "update associates and detaches a path", %{conn: conn, artist: artist} do
+      path = path_fixture()
+
+      conn = put(conn, ~p"/artists/#{artist}", artist: %{path_id: path.id})
+      assert redirected_to(conn) == ~p"/artists/#{artist}"
+      assert Episodical.Model.get_artist!(artist.id).path_id == path.id
+
+      conn = put(build_conn(), ~p"/artists/#{artist}", artist: %{path_id: ""})
+      assert redirected_to(conn) == ~p"/artists/#{artist}"
+      assert Episodical.Model.get_artist!(artist.id).path_id == nil
+    end
+  end
+
+  defp selected?(response, id),
+    do: response =~ ~r/<option[^>]*(selected[^>]*value="#{id}"|value="#{id}"[^>]*selected)/
 
   defp create_artist(_) do
     artist = artist_fixture()
