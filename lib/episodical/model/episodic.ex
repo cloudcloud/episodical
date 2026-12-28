@@ -132,8 +132,9 @@ defmodule Episodical.Model.Episodic do
   end
 
   def full_changeset(episodic, attrs) do
+    episodic = Repo.preload(episodic, [:genres, :episodes])
+
     episodic
-    |> Repo.preload([:genres, :episodes])
     |> cast(attrs, [
       :release_year,
       :status,
@@ -146,7 +147,17 @@ defmodule Episodical.Model.Episodic do
       :imdb_id
     ])
     |> put_assoc(:genres, insert_and_get_all_genres(attrs[:genres]))
-    |> put_assoc(:episodes, insert_and_get_all_episodes(attrs[:episodes]))
+    |> put_assoc(:episodes, merge_episodes(episodic, attrs[:episodes]))
+  end
+
+  # The provider's episodes, plus any the Episodic already has that the provider
+  # no longer lists. Those are kept rather than deleted, so their watched state
+  # and matched files survive an episode being removed or renumbered upstream.
+  defp merge_episodes(episodic, episodes) do
+    current = insert_and_get_all_episodes(episodes)
+    ids = MapSet.new(current, & &1.id)
+
+    current ++ Enum.reject(episodic.episodes, &MapSet.member?(ids, &1.id))
   end
 
   defp insert_and_get_all_genres([]), do: []
