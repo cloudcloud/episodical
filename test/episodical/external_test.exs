@@ -78,6 +78,7 @@ defmodule Episodical.ExternalTest do
 
     test "create_token/1 with valid data creates a token" do
       provider = provider_fixture()
+
       valid_attrs = %{
         value: "some value",
         is_valid: true,
@@ -145,7 +146,9 @@ defmodule Episodical.ExternalTest do
 
     test "list_providers/0 returns all providers" do
       provider = provider_fixture()
-      assert External.list_providers() == [provider]
+      # Alongside the built-in MusicBrainz provider
+      assert provider in External.list_providers()
+      assert length(External.list_providers()) == 2
     end
 
     test "get_provider!/1 returns the provider with given id" do
@@ -182,6 +185,7 @@ defmodule Episodical.ExternalTest do
 
       assert {:error, changeset} =
                External.create_provider(Map.put(attrs, :service_type, "thetvdb"))
+
       assert %{access_key: ["can't be blank"]} = errors_on(changeset)
     end
 
