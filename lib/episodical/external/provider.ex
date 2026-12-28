@@ -36,6 +36,15 @@ defmodule Episodical.External.Provider do
   def changeset(provider, attrs) do
     provider
     |> cast(attrs, [:name, :base_url, :model_type, :access_key, :service_type])
-    |> validate_required([:name, :base_url, :model_type, :access_key, :service_type])
+    |> validate_required([:name, :base_url, :model_type, :service_type])
+    |> validate_access_key()
+  end
+
+  # MusicBrainz is open to anyone, so only other services need an access key.
+  defp validate_access_key(changeset) do
+    case get_field(changeset, :service_type) do
+      "musicbrainz" -> changeset
+      _ -> validate_required(changeset, [:access_key])
+    end
   end
 end

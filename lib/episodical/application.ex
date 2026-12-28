@@ -10,6 +10,7 @@ defmodule Episodical.Application do
     children = [
       EpisodicalWeb.Telemetry,
       Episodical.Repo,
+      Episodical.External.Provider.MusicBrainz.RateLimiter,
       {Episodical.UpdateScheduler, []},
       {DNSCluster, query: Application.get_env(:episodical, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Episodical.PubSub},
