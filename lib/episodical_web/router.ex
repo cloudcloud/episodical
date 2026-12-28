@@ -49,7 +49,6 @@ defmodule EpisodicalWeb.Router do
       resources "/associate", EpisodicAssociateController, only: [:show, :create]
 
       get "/refresh", EpisodicController, :refresh
-      get "/watch/:episode_id", EpisodicController, :watch
       delete "/files/:file_id", EpisodicController, :unmatch_file
     end
   end
