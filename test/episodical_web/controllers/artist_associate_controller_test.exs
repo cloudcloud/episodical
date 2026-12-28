@@ -80,6 +80,8 @@ defmodule EpisodicalWeb.ArtistAssociateControllerTest do
 
   describe "create" do
     test "links a chosen result", %{conn: conn, provider: provider, artist: artist} do
+      Episodical.JobHelpers.stub_artist(@mbid)
+
       conn =
         post(conn, ~p"/artists/#{artist}/associate", %{
           provider_id: provider.id,
@@ -89,10 +91,13 @@ defmodule EpisodicalWeb.ArtistAssociateControllerTest do
       assert redirected_to(conn) == ~p"/artists/#{artist}"
       artist = Episodical.Model.get_artist!(artist.id)
       assert {artist.provider_id, artist.external_id} == {provider.id, @mbid}
+      assert Episodical.JobHelpers.wait_for_artist_update(artist.id)
     end
 
     test "checks an ID entered by hand with the provider, then links it",
          %{conn: conn, provider: provider, artist: artist} do
+      Episodical.JobHelpers.stub_artist(@mbid)
+
       RequestStub.set_response(
         :get,
         "#{@api}/artist/#{@mbid}?fmt=json",
@@ -109,6 +114,7 @@ defmodule EpisodicalWeb.ArtistAssociateControllerTest do
       assert redirected_to(conn) == ~p"/artists/#{artist}"
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Linked to \"Radiohead\""
       assert Episodical.Model.get_artist!(artist.id).external_id == @mbid
+      assert Episodical.JobHelpers.wait_for_artist_update(artist.id)
     end
 
     test "rejects an ID that isn't an MBID", %{conn: conn, provider: provider, artist: artist} do

@@ -5,8 +5,11 @@ defmodule Episodical.Model.Artist.Album do
   @type t :: %__MODULE__{
     id: binary(),
     title: String.t(),
-    released_at: DateTime.t(),
+    released_at: DateTime.t() | nil,
     song_count: Integer.t(),
+    external_id: String.t() | nil,
+    artist: Episodical.Model.Artist.t(),
+    songs: [Episodical.Model.Artist.Song.t()],
     inserted_at: DateTime.t(),
     updated_at: DateTime.t()
   }
@@ -17,6 +20,10 @@ defmodule Episodical.Model.Artist.Album do
     field :title, :string
     field :released_at, :utc_datetime
     field :song_count, :integer
+    field :external_id, :string
+
+    belongs_to :artist, Episodical.Model.Artist
+    has_many :songs, Episodical.Model.Artist.Song, foreign_key: :artist_album_id
 
     timestamps(type: :utc_datetime)
   end
@@ -24,7 +31,7 @@ defmodule Episodical.Model.Artist.Album do
   @doc false
   def changeset(album, attrs) do
     album
-    |> cast(attrs, [:title, :released_at, :song_count])
-    |> validate_required([:title, :released_at, :song_count])
+    |> cast(attrs, [:title, :released_at, :song_count, :external_id, :artist_id])
+    |> validate_required([:title, :song_count])
   end
 end

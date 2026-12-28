@@ -60,12 +60,12 @@ defmodule EpisodicalWeb.ArtistAssociateController do
   # by hand is checked with the provider first.
   defp check_artist(provider, external_id, "true") do
     with {:ok, external_id, name} <- External.find_artist(provider, external_id) do
-      {:ok, external_id, "Linked to \"#{name}\" on #{provider.name}."}
+      {:ok, external_id, "Linked to \"#{name}\" on #{provider.name}. Its albums are loading."}
     end
   end
 
   defp check_artist(_provider, external_id, _manual),
-    do: {:ok, external_id, "Artist provider updated successfully."}
+    do: {:ok, external_id, "Artist provider updated successfully. Its albums are loading."}
 
   defp search_param(params, key, default) do
     case params do

@@ -319,7 +319,105 @@ defmodule Episodical.Model do
   @spec associate_artist_provider(Artist.t(), Episodical.External.Provider.t(), term()) ::
           {:ok, Artist.t()} | {:error, Ecto.Changeset.t()}
   def associate_artist_provider(%Artist{} = artist, provider, external_id) do
-    update_artist(artist, %{"external_id" => to_string(external_id), "provider_id" => provider.id})
+    with {:ok, artist} <-
+           update_artist(artist, %{
+             "external_id" => to_string(external_id),
+             "provider_id" => provider.id
+           }) do
+      enqueue_artist_update(artist.id)
+      {:ok, artist}
+    end
+  end
+
+  @doc """
+  Enqueues a background job to refresh a single Artist from its external
+  provider. The job is processed by `Episodical.Workers.ArtistUpdate`.
+  """
+  @spec enqueue_artist_update(binary()) :: {:ok, Que.Job.t()}
+  def enqueue_artist_update(artist_id) do
+    Que.add(Episodical.Workers.ArtistUpdate, %{"id" => artist_id})
+  end
+
+  @doc """
+  Stores an Artist's discography, as loaded by
+  `Episodical.External.Provider.MusicBrainz.get_artist/2`, and marks the
+  Artist checked.
+
+  Albums and songs are matched to the ones already stored by their provider
+  ids and updated in place. Any the provider no longer lists are kept rather
+  than deleted, as Episodes are, so anything linked to them survives.
+  """
+  @spec store_artist_discography(Artist.t(), map()) :: {:ok, Artist.t()} | {:error, term()}
+  def store_artist_discography(%Artist{} = artist, %{"albums" => albums}) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    Repo.transaction(fn ->
+      for album <- Enum.uniq_by(albums, & &1["id"]) do
+        songs = Enum.uniq_by(album["songs"] || [], & &1["id"])
+        album_id = upsert_album(artist, album, length(songs), now)
+        upsert_songs(album_id, songs, now)
+      end
+
+      case update_artist(artist, %{"last_checked_at" => DateTime.utc_now()}) do
+        {:ok, artist} -> artist
+        {:error, changeset} -> Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  defp upsert_album(artist, album, song_count, now) do
+    released_at =
+      case album["released_at"] do
+        %Date{} = date -> DateTime.new!(date, ~T[00:00:00])
+        _ -> nil
+      end
+
+    {1, [%{id: id}]} =
+      Repo.insert_all(
+        Album,
+        [
+          %{
+            id: Ecto.UUID.generate(),
+            artist_id: artist.id,
+            external_id: album["id"],
+            title: album["title"],
+            released_at: released_at,
+            song_count: song_count,
+            inserted_at: now,
+            updated_at: now
+          }
+        ],
+        on_conflict: {:replace, [:title, :released_at, :song_count, :updated_at]},
+        conflict_target: [:artist_id, :external_id],
+        returning: [:id]
+      )
+
+    id
+  end
+
+  defp upsert_songs(_album_id, [], _now), do: :ok
+
+  defp upsert_songs(album_id, songs, now) do
+    rows =
+      Enum.map(songs, fn song ->
+        %{
+          id: Ecto.UUID.generate(),
+          artist_album_id: album_id,
+          external_id: song["id"],
+          title: song["title"],
+          track_index: song["track_index"],
+          length_seconds: song["length_seconds"],
+          inserted_at: now,
+          updated_at: now
+        }
+      end)
+
+    Repo.insert_all(Song, rows,
+      on_conflict: {:replace, [:title, :track_index, :length_seconds, :updated_at]},
+      conflict_target: [:artist_album_id, :external_id]
+    )
+
+    :ok
   end
 
   @doc """

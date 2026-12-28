@@ -5,6 +5,9 @@
     <.link href={~p"/artists/#{@artist}/edit"}>
       <.button>Edit artist</.button>
     </.link>
+    <.link :if={@artist.provider} href={~p"/artists/#{@artist}/refresh"}>
+      <.button>Refresh content</.button>
+    </.link>
   </:actions>
 </.header>
 
@@ -32,6 +35,32 @@
   </:item>
 </.list>
 
-<.link class="text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/artists"}>
+<section id="albums" class="mt-12">
+  <.header class="text-base">
+    Albums
+    <:subtitle :if={@artist.albums == []}>
+      No albums loaded yet. They load from the Provider once one is linked.
+    </:subtitle>
+  </.header>
+
+  <details :for={album <- @artist.albums} id={"album-#{album.id}"} class="mt-4 text-sm">
+    <summary class="cursor-pointer font-semibold text-indigo-200">
+      {album.title}
+      <span class="ml-2 font-normal text-zinc-400">
+        {if album.released_at, do: album.released_at.year, else: "Unknown year"} · {album.song_count} songs
+      </span>
+    </summary>
+    <ol class="mt-2 ml-6 list-decimal text-indigo-300">
+      <li :for={song <- album.songs} value={song.track_index}>
+        {song.title}
+        <span :if={song.length_seconds} class="ml-2 text-zinc-500">
+          {song_length(song.length_seconds)}
+        </span>
+      </li>
+    </ol>
+  </details>
+</section>
+
+<.link class="mt-8 block text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/artists"}>
   Back to artists
 </.link>
