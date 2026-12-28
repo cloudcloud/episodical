@@ -651,11 +651,12 @@ defmodule EpisodicalWeb.CoreComponents do
 
   def list(assigns) do
     ~H"""
-    <div class="mt-14">
-      <dl class="-my-4 divide-y divide-zinc-100">
-        <div :for={item <- @item} class="flex gap-4 py-4 text-sm leading-6 sm:gap-8">
-          <dt class="w-1/4 flex-none text-zinc-500">{item.title}</dt>
-          <dd class="text-zinc-700">{render_slot(item)}</dd>
+    <div class="mt-6">
+      <%!-- Matches the colours and spacing of table/1 --%>
+      <dl class="divide-y divide-gray-800 border-t text-sm leading-6 text-indigo-300">
+        <div :for={item <- @item} class="flex gap-4 py-2 sm:gap-8 hover:bg-slate-900">
+          <dt class="w-1/4 flex-none text-yellow-600">{item.title}</dt>
+          <dd class="min-w-0 break-words">{render_slot(item)}</dd>
         </div>
       </dl>
     </div>
