@@ -5,6 +5,7 @@
   <.input field={f[:name]} type="text" label="Name" autofocus={@autofocus} />
   <.input field={f[:formed_year]} type="number" label="Formed year" />
   <.input field={f[:base_location]} type="text" label="Base location" />
+  <.input field={f[:path_id]} type="select" label="Path" options={@paths} prompt="No path" />
   <.input field={f[:should_auto_check]} type="checkbox" label="Should auto check" />
   <:actions>
     <.button>Save Artist</.button>

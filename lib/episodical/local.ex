@@ -53,8 +53,12 @@ defmodule Episodical.Local do
   @spec delete_path(Local.Path.t()) :: {:ok, Local.Path.t()} | {:error, Ecto.Changeset.t()}
   def delete_path(%Local.Path{} = path) do
     Repo.transaction(fn ->
-      # Episodics reference paths without a cascade, so detach them first.
+      # Episodics and Artists reference paths without a cascade, so detach
+      # them first.
       from(e in Model.Episodic, where: e.path_id == ^path.id)
+      |> Repo.update_all(set: [path_id: nil])
+
+      from(a in Model.Artist, where: a.path_id == ^path.id)
       |> Repo.update_all(set: [path_id: nil])
 
       case Repo.delete(path) do

@@ -75,6 +75,15 @@ defmodule Episodical.LocalTest do
       assert Episodical.Model.get_episodic!(episodic.id).path_id == nil
     end
 
+    test "delete_path/1 detaches artists that use the path" do
+      path = path_fixture()
+      artist = Episodical.ModelFixtures.artist_fixture()
+      {:ok, _} = Episodical.Model.update_artist(artist, %{"path_id" => path.id})
+
+      assert {:ok, %Path{}} = Local.delete_path(path)
+      assert Episodical.Model.get_artist!(artist.id).path_id == nil
+    end
+
     test "change_path/1 returns a path changeset" do
       path = path_fixture()
       assert %Ecto.Changeset{} = Local.change_path(path)
