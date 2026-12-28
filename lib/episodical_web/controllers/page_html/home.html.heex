@@ -2,16 +2,19 @@
 
 <.header>
   Upcoming episodes
-  <:subtitle>The next airing episode from each of your episodics.</:subtitle>
+  <:subtitle>
+    The next airing episode from each of your episodics. Click Series or Air Date to sort by it.
+  </:subtitle>
 </.header>
 
 <.table
   :if={@upcoming != []}
   id="upcoming-episodes"
   rows={@upcoming}
+  sorting={@sorting}
   row_click={&JS.navigate(~p"/episodics/#{&1.episodic}")}
 >
-  <:col :let={episode} label="Series">
+  <:col :let={episode} label="Series" sort_field="series">
     <.link class="hover:text-indigo-400" navigate={~p"/episodics/#{episode.episodic}"}>
       {episode.episodic.title}
     </.link>
@@ -19,7 +22,7 @@
   <:col :let={episode} label="Season">{episode.season}</:col>
   <:col :let={episode} label="Episode">{episode.index}</:col>
   <:col :let={episode} label="Title">{episode.title}</:col>
-  <:col :let={episode} label="Air Date" class="date">{just_date(episode.released_at)}</:col>
+  <:col :let={episode} label="Air Date" class="date" sort_field="air_date">{just_date(episode.released_at)}</:col>
 </.table>
 
 <p :if={@upcoming == []} class="mt-4 text-sm text-zinc-400">
