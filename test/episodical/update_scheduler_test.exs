@@ -67,6 +67,38 @@ defmodule Episodical.UpdateSchedulerTest do
       assert Episodical.JobHelpers.wait_for_job(Episodical.Workers.PathCheck, %{"id" => auto.id})
     end
 
+    test "enqueues an update job for each linked auto-check artist" do
+      provider =
+        provider_fixture(%{model_type: :artist, service_type: "musicbrainz", access_key: nil})
+
+      linked = artist_fixture(%{name: "Linked"})
+
+      {:ok, linked} =
+        Episodical.Model.update_artist(linked, %{
+          "provider_id" => provider.id,
+          "external_id" => "mb-auto"
+        })
+
+      manual = artist_fixture(%{name: "Manual", should_auto_check: false})
+
+      {:ok, _manual} =
+        Episodical.Model.update_artist(manual, %{
+          "provider_id" => provider.id,
+          "external_id" => "mb-manual"
+        })
+
+      # Auto-check is on, but there's nothing to check it against yet
+      _unlinked = artist_fixture(%{name: "Unlinked"})
+
+      Episodical.JobHelpers.stub_artist("mb-auto")
+
+      assert UpdateScheduler.enqueue_pending_updates() == 1
+      assert Episodical.JobHelpers.wait_for_artist_update(linked.id)
+
+      assert [%{title: "First Album"}] =
+               Repo.preload(linked, :albums, force: true).albums
+    end
+
     test "enqueues nothing when no episodic has auto-check enabled" do
       _manual = episodic_fixture(should_auto_check: false)
 

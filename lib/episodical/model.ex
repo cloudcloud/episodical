@@ -270,6 +270,18 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Returns the artists that have the auto-check flag enabled and are linked to
+  a provider to check.
+  """
+  @spec list_auto_check_artists() :: [Artist.t()]
+  def list_auto_check_artists do
+    Repo.all(
+      from a in Artist,
+        where: a.should_auto_check == true and not is_nil(a.provider_id) and a.external_id != ""
+    )
+  end
+
+  @doc """
   Gets a single artist.
 
   Raises `Ecto.NoResultsError` if the Artist does not exist.

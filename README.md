@@ -111,8 +111,9 @@ Episodical supports external metadata integrations for each tracked content type
 
 ## Background Updates
 
-Episodics with the **Should auto check** option enabled are refreshed in the
-background from their external provider. The scheduler performs a sweep as soon
+Episodics, and Artists linked to a provider, with the **Should auto check**
+option enabled are refreshed in the background from their external provider
+(TheTVDB for Episodics, MusicBrainz for Artists). The scheduler performs a sweep as soon
 as the app starts, and then every `episodic_auto_update_interval` hours — an
 in-app config row managed from the `/config` page (default: `24`). The interval
 is re-read on every sweep, so changes made in the UI take effect from the next
@@ -120,15 +121,15 @@ sweep without a restart.
 
 Updates are processed one job at a time, so a large library is refreshed gently
 against the provider's API rather than in a burst. Each successful update stamps
-the episodic's *Last checked at* timestamp; failed jobs are logged and recorded
+the episodic's or artist's *Last checked at* timestamp; failed jobs are logged and recorded
 in the application's audit log, which can be queried from an IEx session:
 
 ```elixir
 Episodical.Audit.list_logs()
 ```
 
-The episodic show page also offers a manual refresh link, which enqueues the
-same background job on demand.
+The episodic and artist show pages also offer a manual refresh link, which
+enqueues the same background job on demand.
 
 ### Que job persistence
 
