@@ -46,6 +46,7 @@ defmodule Episodical.Model.Artist do
       :last_checked_at,
       :should_auto_check,
       :external_id,
+      :provider_id,
       :path_id
     ])
     |> validate_required([

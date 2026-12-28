@@ -24,7 +24,10 @@ defmodule EpisodicalWeb.Router do
 
     get "/", PageController, :home
 
-    resources "/artists", ArtistController
+    resources "/artists", ArtistController do
+      resources "/associate", ArtistAssociateController, only: [:show, :create]
+    end
+
     resources "/documents", DocumentController
 
     resources "/providers", ProviderController do

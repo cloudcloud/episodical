@@ -1,6 +1,7 @@
 defmodule EpisodicalWeb.ArtistController do
   use EpisodicalWeb, :controller
 
+  alias Episodical.External
   alias Episodical.Local
   alias Episodical.Model
   alias Episodical.Model.Artist
@@ -13,34 +14,101 @@ defmodule EpisodicalWeb.ArtistController do
 
   def new(conn, params) do
     paths = Local.list_paths()
+    providers = External.list_providers_by_type("artist")
 
-    # The Path can be prefilled. Otherwise, when there's only one Path, choose
-    # it by default.
+    # The Path can be prefilled. Otherwise, when there's only one Path or
+    # Provider, choose it by default.
     changeset = Model.change_artist(%Artist{path_id: params["path_id"] || only_id(paths)})
-    render(conn, :new, changeset: changeset, paths: options(paths))
+
+    render(conn, :new,
+      changeset: changeset,
+      paths: options(paths),
+      providers: options(providers),
+      provider_id: only_id(providers)
+    )
   end
 
   def create(conn, %{"artist" => artist_params}) do
+    # The Provider is only stored once an artist on it is matched, below
+    {provider_id, artist_params} = Map.pop(artist_params, "provider_id")
+
     case Model.create_artist(artist_params) do
       {:ok, artist} ->
-        conn
-        |> put_flash(:info, "Artist created successfully.")
-        |> redirect(to: ~p"/artists/#{artist}")
+        match_provider(conn, artist, find_artist_provider(provider_id))
 
       {:error, %Ecto.Changeset{} = changeset} ->
-        render(conn, :new, changeset: changeset, paths: list_paths())
+        render(conn, :new,
+          changeset: changeset,
+          paths: list_paths(),
+          providers: options(External.list_providers_by_type("artist")),
+          provider_id: provider_id
+        )
     end
   end
 
+  # After creating, match the Artist to an artist on the chosen Provider. A
+  # single search result is linked straight away; several go to the selection
+  # page; none (or a failed search) leave it to be configured when editing.
+  defp match_provider(conn, artist, nil) do
+    conn
+    |> put_flash(:info, "Artist created successfully.")
+    |> redirect(to: ~p"/artists/#{artist}")
+  end
+
+  defp match_provider(conn, artist, provider) do
+    case External.search_artist_matches(provider, artist.name, artist.formed_year) do
+      {:ok, [match]} ->
+        {:ok, artist} = Model.associate_artist_provider(artist, provider, match["id"])
+
+        conn
+        |> put_flash(
+          :info,
+          "Artist created and matched to \"#{match["name"]}\" on #{provider.name}."
+        )
+        |> redirect(to: ~p"/artists/#{artist}")
+
+      {:ok, []} ->
+        conn
+        |> put_flash(
+          :error,
+          "Artist created, but #{provider.name} found no matching artist. " <>
+            "Try a different search below, or enter the artist ID."
+        )
+        |> redirect(to: ~p"/artists/#{artist}/associate/#{provider}")
+
+      {:ok, _matches} ->
+        conn
+        |> put_flash(:info, "Artist created. Choose the matching artist from #{provider.name}.")
+        |> redirect(to: ~p"/artists/#{artist}/associate/#{provider}")
+
+      {:error, reason} ->
+        conn
+        |> put_flash(:error, "Artist created, but it couldn't be matched: #{reason}")
+        |> redirect(to: ~p"/artists/#{artist}")
+    end
+  end
+
+  defp find_artist_provider(id) when is_binary(id) and id != "" do
+    Enum.find(External.list_providers_by_type("artist"), &(&1.id == id))
+  end
+
+  defp find_artist_provider(_id), do: nil
+
   def show(conn, %{"id" => id}) do
-    artist = Model.get_artist!(id) |> Repo.preload(:path)
+    artist = Model.get_artist!(id) |> Repo.preload([:path, :provider])
     render(conn, :show, artist: artist)
   end
 
   def edit(conn, %{"id" => id}) do
     artist = Model.get_artist!(id)
     changeset = Model.change_artist(artist)
-    render(conn, :edit, artist: artist, changeset: changeset, paths: list_paths())
+
+    render(conn, :edit,
+      artist: artist,
+      changeset: changeset,
+      paths: list_paths(),
+      providers: External.list_providers_by_type("artist")
+    )
   end
 
   def update(conn, %{"id" => id, "artist" => artist_params}) do
@@ -53,7 +121,12 @@ defmodule EpisodicalWeb.ArtistController do
         |> redirect(to: ~p"/artists/#{artist}")
 
       {:error, %Ecto.Changeset{} = changeset} ->
-        render(conn, :edit, artist: artist, changeset: changeset, paths: list_paths())
+        render(conn, :edit,
+          artist: artist,
+          changeset: changeset,
+          paths: list_paths(),
+          providers: External.list_providers_by_type("artist")
+        )
     end
   end
 

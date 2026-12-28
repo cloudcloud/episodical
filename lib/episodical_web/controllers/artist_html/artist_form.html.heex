@@ -6,6 +6,16 @@
   <.input field={f[:formed_year]} type="number" label="Formed year" />
   <.input field={f[:base_location]} type="text" label="Base location" />
   <.input field={f[:path_id]} type="select" label="Path" options={@paths} prompt="No path" />
+  <.input
+    :if={@providers != []}
+    id="artist_provider_id"
+    name="artist[provider_id]"
+    type="select"
+    label="Provider"
+    options={@providers}
+    value={@provider_id}
+    prompt="No provider"
+  />
   <.input field={f[:should_auto_check]} type="checkbox" label="Should auto check" />
   <:actions>
     <.button>Save Artist</.button>
