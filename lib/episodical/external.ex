@@ -10,6 +10,7 @@ defmodule Episodical.External do
   alias Episodical.External.EpisodicGenre
   alias Episodical.External.Token
   alias Episodical.External.Provider
+  alias Episodical.External.Provider.MusicBrainz
   alias Episodical.External.Provider.TheTVDB
   alias Episodical.Presenters.ProviderSearchResults
 
@@ -204,6 +205,62 @@ defmodule Episodical.External do
 
   def find_episodic_series(%Provider{service_type: service_type}, _id),
     do: {:error, "The #{service_type} provider is not supported for Episodics."}
+
+  @doc """
+  Searches a Provider for artists matching an Artist's name and the year it
+  formed. MusicBrainz searches by name alone, so the year narrows its results
+  to the artists that began that year; without a year, every result is kept.
+
+  Returns the results ready for display and selection, each a map with `"id"`
+  (the provider's artist id), `"name"`, `"date_began"` and `"overview"`.
+  """
+  @spec search_artist_matches(Provider.t(), String.t(), integer() | nil) ::
+          {:ok, [map()]} | {:error, String.t()}
+  def search_artist_matches(%Provider{service_type: "musicbrainz"} = provider, name, year) do
+    with {:ok, results} <- MusicBrainz.search_artists(provider, name),
+         {:ok, matches} <-
+           ProviderSearchResults.from_musicbrainz(%ProviderSearchResults{
+             service_type: MusicBrainz.service_type?(),
+             results: results
+           }) do
+      {:ok, Enum.filter(matches, &(is_nil(year) or began_in?(&1["date_began"], year)))}
+    else
+      _ -> {:error, "Unable to retrieve details from API."}
+    end
+  end
+
+  def search_artist_matches(%Provider{service_type: service_type}, _name, _year),
+    do: {:error, "The #{service_type} provider is not supported for Artists."}
+
+  defp began_in?(date, year) when is_binary(date),
+    do: String.starts_with?(date, Integer.to_string(year))
+
+  defp began_in?(_date, _year), do: false
+
+  @doc """
+  Checks an artist id entered by hand against the Provider, returning the id
+  (trimmed and lowercased) and the artist's name when it exists.
+  """
+  @spec find_artist(Provider.t(), String.t()) ::
+          {:ok, String.t(), String.t()} | {:error, String.t()}
+  def find_artist(%Provider{service_type: "musicbrainz"} = provider, id) do
+    id = id |> to_string() |> String.trim() |> String.downcase()
+
+    cond do
+      not match?({:ok, _}, Ecto.UUID.cast(id)) ->
+        {:error,
+         "A MusicBrainz artist ID looks like a74b1b7f-71a5-4011-9441-d0b5e4122711."}
+
+      true ->
+        case MusicBrainz.get_artist_name(provider, id) do
+          {:ok, name} -> {:ok, id, name}
+          :error -> {:error, "MusicBrainz has no artist with ID #{id}."}
+        end
+    end
+  end
+
+  def find_artist(%Provider{service_type: service_type}, _id),
+    do: {:error, "The #{service_type} provider is not supported for Artists."}
 
   @doc """
   Gets a single provider.

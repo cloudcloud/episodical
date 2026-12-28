@@ -1,6 +1,7 @@
 defmodule EpisodicalWeb.ArtistControllerTest do
   use EpisodicalWeb.ConnCase
 
+  import Episodical.ExternalFixtures
   import Episodical.LocalFixtures
   import Episodical.ModelFixtures
 
@@ -73,6 +74,110 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       conn = post(conn, ~p"/artists", artist: @invalid_attrs)
       assert html_response(conn, 200) =~ "New Artist"
     end
+  end
+
+  describe "create artist with a provider" do
+    setup do
+      %{
+        provider:
+          provider_fixture(%{
+            name: "MusicBrainz",
+            model_type: :artist,
+            service_type: "musicbrainz",
+            access_key: nil
+          })
+      }
+    end
+
+    test "offers the only artist provider by default", %{conn: conn, provider: provider} do
+      response = conn |> get(~p"/artists/new") |> html_response(200)
+
+      assert response =~ ~s(name="artist[provider_id]")
+      assert selected?(response, provider.id)
+    end
+
+    test "links the one result that formed in the Artist's year",
+         %{conn: conn, provider: provider} do
+      stub_search("Radiohead", [
+        %{"id" => "mb-1", "name" => "Radiohead", "life-span" => %{"begin" => "1985"}},
+        %{"id" => "mb-2", "name" => "Radiohead Tribute", "life-span" => %{"begin" => "2001"}},
+        %{"id" => "mb-3", "name" => "DJ Radiohead"}
+      ])
+
+      conn = post(conn, ~p"/artists", artist: create_with(provider, "Radiohead", 1985))
+
+      assert %{id: id} = redirected_params(conn)
+      assert redirected_to(conn) == ~p"/artists/#{id}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "matched to \"Radiohead\""
+
+      artist = Episodical.Model.get_artist!(id)
+      assert artist.provider_id == provider.id
+      assert artist.external_id == "mb-1"
+    end
+
+    test "goes to the selection page when several formed that year",
+         %{conn: conn, provider: provider} do
+      stub_search("Low", [
+        %{"id" => "mb-1", "name" => "Low", "life-span" => %{"begin" => "1993-11"}},
+        %{"id" => "mb-2", "name" => "Low", "life-span" => %{"begin" => "1993"}}
+      ])
+
+      conn = post(conn, ~p"/artists", artist: create_with(provider, "Low", 1993))
+
+      [artist] = Enum.filter(Episodical.Model.list_artists(), &(&1.name == "Low"))
+      assert redirected_to(conn) == ~p"/artists/#{artist}/associate/#{provider}"
+      # Nothing is linked until a result is chosen
+      assert artist.provider_id == nil
+    end
+
+    test "goes to the selection page when nothing formed that year",
+         %{conn: conn, provider: provider} do
+      stub_search("Wrong Year", [
+        %{"id" => "mb-1", "name" => "Wrong Year", "life-span" => %{"begin" => "1990"}}
+      ])
+
+      conn = post(conn, ~p"/artists", artist: create_with(provider, "Wrong Year", 2000))
+
+      [artist] = Enum.filter(Episodical.Model.list_artists(), &(&1.name == "Wrong Year"))
+      assert redirected_to(conn) == ~p"/artists/#{artist}/associate/#{provider}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "found no matching artist"
+      assert artist.provider_id == nil
+    end
+
+    test "still creates the artist when the search fails", %{conn: conn, provider: provider} do
+      RequestStub.set_response(:get, search_url("Failed Search"), {:ok, %{status_code: 500, body: ""}})
+
+      conn = post(conn, ~p"/artists", artist: create_with(provider, "Failed Search", 2000))
+
+      assert %{id: id} = redirected_params(conn)
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "couldn't be matched"
+      assert Episodical.Model.get_artist!(id).provider_id == nil
+    end
+
+    test "shows the linked provider", %{conn: conn, provider: provider} do
+      artist = artist_fixture()
+      {:ok, artist} = Episodical.Model.associate_artist_provider(artist, provider, "mb-1")
+
+      response = conn |> get(~p"/artists/#{artist}") |> html_response(200)
+
+      assert response =~ "MusicBrainz - mb-1"
+    end
+  end
+
+  defp create_with(provider, name, year),
+    do: %{@create_attrs | name: name, formed_year: year} |> Map.put(:provider_id, provider.id)
+
+  defp search_url(name) do
+    query = URI.encode_query([{"query", ~s(artist:"#{name}")}, {"fmt", "json"}, {"limit", 10}])
+    "https://musicbrainz.org/ws/2/artist?#{query}"
+  end
+
+  defp stub_search(name, artists) do
+    RequestStub.set_response(
+      :get,
+      search_url(name),
+      {:ok, %{status_code: 200, body: Jason.encode!(%{"artists" => artists})}}
+    )
   end
 
   describe "edit artist" do

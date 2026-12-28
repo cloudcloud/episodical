@@ -12,6 +12,12 @@
   <:item title="Name">{@artist.name}</:item>
   <:item title="Formed year">{@artist.formed_year}</:item>
   <:item title="Base location">{@artist.base_location}</:item>
+  <:item title="Provider">
+    <.link :if={@artist.provider} href={~p"/providers/#{@artist.provider}"}>
+      {@artist.provider.name} - {@artist.external_id}
+    </.link>
+    <span :if={!@artist.provider}>Not configured</span>
+  </:item>
   <:item title="Path">
     <.link :if={@artist.path} href={~p"/paths/#{@artist.path}"}>{@artist.path.name}</.link>
     <span :if={!@artist.path}>Not configured</span>

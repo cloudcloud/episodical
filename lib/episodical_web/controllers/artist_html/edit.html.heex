@@ -1,6 +1,29 @@
+<%= if length(@providers) > 0 do %>
+  <.modal show={false} id="artist-provider" on_cancel={JS.navigate(~p"/artists/#{@artist}/edit")}>
+    <div class="card">
+      <.header>
+        Correlate with a Provider
+        <:subtitle>Select a configured Provider to begin the search</:subtitle>
+      </.header>
+      <div class="mt-3">
+        <section :for={provider <- @providers}>
+          <a href={~p"/artists/#{@artist}/associate/#{provider}"}>{provider.name}</a>
+        </section>
+      </div>
+    </div>
+  </.modal>
+<% end %>
+
 <.header>
   Edit Artist {@artist.id}
   <:subtitle>Use this form to manage artist records in your database.</:subtitle>
+  <:actions>
+    <%= if length(@providers) > 0 do %>
+      <.button phx-click={show_modal("artist-provider")}>
+        Configure provider
+      </.button>
+    <% end %>
+  </:actions>
 </.header>
 
 <.artist_form changeset={@changeset} action={~p"/artists/#{@artist}"} paths={@paths} />

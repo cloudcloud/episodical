@@ -314,6 +314,15 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Links an Artist to an artist on a Provider, by the provider's artist id.
+  """
+  @spec associate_artist_provider(Artist.t(), Episodical.External.Provider.t(), term()) ::
+          {:ok, Artist.t()} | {:error, Ecto.Changeset.t()}
+  def associate_artist_provider(%Artist{} = artist, provider, external_id) do
+    update_artist(artist, %{"external_id" => to_string(external_id), "provider_id" => provider.id})
+  end
+
+  @doc """
   Returns the list of documents.
   """
   @spec list_documents() :: [Document.t()]
