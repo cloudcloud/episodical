@@ -10,14 +10,19 @@ defmodule EpisodicalWeb.ArtistControllerTest do
   describe "index" do
     test "lists all artists", %{conn: conn} do
       conn = get(conn, ~p"/artists")
-      assert html_response(conn, 200) =~ "Listing Artists"
+      response = html_response(conn, 200)
+      assert response =~ "Listing Artists"
+      # Pressing n opens the New Artist page
+      assert response =~ ~r/<a[^>]*href="\/artists\/new"[^>]*aria-keyshortcuts="n"/
     end
   end
 
   describe "new artist" do
     test "renders form", %{conn: conn} do
       conn = get(conn, ~p"/artists/new")
-      assert html_response(conn, 200) =~ "New Artist"
+      response = html_response(conn, 200)
+      assert response =~ "New Artist"
+      assert response =~ ~r/<input[^>]*name="artist\[name\]"[^>]*autofocus/
     end
   end
 
