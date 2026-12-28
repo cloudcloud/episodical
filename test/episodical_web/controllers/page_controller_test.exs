@@ -70,4 +70,40 @@ defmodule EpisodicalWeb.PageControllerTest do
     assert html =~ "hover:cursor-pointer"
     assert html =~ ~s(/episodics/#{survivor.id})
   end
+
+  test "sorts the upcoming episodes by Series or Air Date", %{conn: conn} do
+    today = DateTime.new!(Date.utc_today(), ~T[00:00:00])
+
+    # Alphabetical and air date orders all differ, and "alpha" is lowercase
+    for {title, days} <- [{"alpha", 3}, {"Bravo", 1}, {"Charlie", 2}] do
+      episodic = episodic_fixture(%{title: title})
+
+      episode_fixture(%{
+        episodic_id: episodic.id,
+        title: "#{title} next",
+        released_at: DateTime.add(today, days, :day)
+      })
+    end
+
+    order = fn params ->
+      html = conn |> get(~p"/?#{params}") |> html_response(200)
+      ~w(alpha Bravo Charlie) |> Enum.sort_by(&:binary.match(html, "#{&1} next"))
+    end
+
+    sort = fn field, direction -> %{order_by: [field], order_directions: [direction]} end
+
+    # Soonest first by default
+    assert order.(%{}) == ~w(Bravo Charlie alpha)
+    assert order.(sort.("air_date", "desc")) == ~w(alpha Charlie Bravo)
+    assert order.(sort.("series", "asc")) == ~w(alpha Bravo Charlie)
+    assert order.(sort.("series", "desc")) == ~w(Charlie Bravo alpha)
+    # Unknown fields fall back to the default
+    assert order.(sort.("title", "desc")) == ~w(Bravo Charlie alpha)
+
+    # The headers link to the sorts, and Air Date is marked as the current one
+    html = conn |> get(~p"/") |> html_response(200)
+    assert html =~ ~s(href="/?order_by[]=series&amp;order_directions[]=asc")
+    assert html =~ ~s(href="/?order_by[]=air_date&amp;order_directions[]=desc")
+    assert html =~ ~r/aria-sort="ascending"[^>]*>\s*<a[^>]*air_date/
+  end
 end
