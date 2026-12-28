@@ -33,14 +33,19 @@ defmodule EpisodicalWeb.DocumentControllerTest do
   describe "index" do
     test "lists all documents", %{conn: conn} do
       conn = get(conn, ~p"/documents")
-      assert html_response(conn, 200) =~ "Listing Documents"
+      response = html_response(conn, 200)
+      assert response =~ "Listing Documents"
+      # Pressing n opens the New Document page
+      assert response =~ ~r/<a[^>]*href="\/documents\/new"[^>]*aria-keyshortcuts="n"/
     end
   end
 
   describe "new document" do
     test "renders form", %{conn: conn} do
       conn = get(conn, ~p"/documents/new")
-      assert html_response(conn, 200) =~ "New Document"
+      response = html_response(conn, 200)
+      assert response =~ "New Document"
+      assert response =~ ~r/<input[^>]*name="document\[title\]"[^>]*autofocus/
     end
   end
 
