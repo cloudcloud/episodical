@@ -45,7 +45,6 @@ defmodule Episodical.Model.Artist do
       :name,
       :formed_year,
       :base_location,
-      :last_checked_at,
       :should_auto_check
     ])
   end

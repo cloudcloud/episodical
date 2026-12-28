@@ -54,7 +54,6 @@ defmodule Episodical.Model.Document do
       :released_at,
       :is_read,
       :read_at,
-      :last_checked_at,
       :should_auto_check
     ])
   end
