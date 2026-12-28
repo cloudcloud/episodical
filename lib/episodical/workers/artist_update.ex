@@ -1,6 +1,8 @@
 defmodule Episodical.Workers.ArtistUpdate do
   use Que.Worker
 
+  import Ecto.Query, only: [from: 2]
+
   require Logger
 
   alias Episodical.Audit
@@ -8,6 +10,7 @@ defmodule Episodical.Workers.ArtistUpdate do
   alias Episodical.Local
   alias Episodical.Model
   alias Episodical.Model.Artist
+  alias Episodical.Model.Artist.Album
   alias Episodical.Repo
 
   @doc """
@@ -48,7 +51,9 @@ defmodule Episodical.Workers.ArtistUpdate do
   defp scan_files(%Artist{path: nil} = artist), do: {:ok, artist, 0}
 
   defp scan_files(artist) do
-    case artist |> Repo.preload([albums: :songs], force: true) |> Local.discover_artist_files() do
+    albums = from(a in Album, where: a.is_included, preload: :songs)
+
+    case artist |> Repo.preload([albums: albums], force: true) |> Local.discover_artist_files() do
       {:ok, count} ->
         files = if count == 1, do: "1 file", else: "#{count} files"
         record(artist.id, "scan_files", true, "#{files} matched to songs in #{artist.path.name}.")
@@ -63,8 +68,25 @@ defmodule Episodical.Workers.ArtistUpdate do
 
   defp query_provider(nil, _artist), do: {:error, :no_provider}
 
-  defp query_provider(%{service_type: "musicbrainz"} = provider, artist),
-    do: MusicBrainz.get_artist(provider, artist.external_id)
+  # Songs are only loaded for the included albums: studio albums and EPs
+  # unless left out, and any other album once it's included.
+  defp query_provider(%{service_type: "musicbrainz"} = provider, artist) do
+    with {:ok, data} <- MusicBrainz.get_artist(provider, artist.external_id) do
+      included = Model.artist_album_inclusion(artist)
+
+      albums =
+        Enum.map(data["albums"], fn album ->
+          with true <- Map.get(included, album["id"], album["default_included"]),
+               {:ok, songs} <- MusicBrainz.get_album_songs(provider, album["id"]) do
+            Map.put(album, "songs", songs)
+          else
+            _ -> album
+          end
+        end)
+
+      {:ok, %{data | "albums" => albums}}
+    end
+  end
 
   defp query_provider(provider, _artist),
     do: {:error, {:unsupported_provider, provider.service_type}}

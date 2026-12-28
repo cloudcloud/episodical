@@ -167,6 +167,23 @@ defmodule EpisodicalWeb.ArtistController do
     |> redirect(to: ~p"/artists/#{id}")
   end
 
+  def include_album(conn, %{"artist_id" => id, "album_id" => album_id}) do
+    {:ok, album} = id |> Model.get_artist_album!(album_id) |> Model.set_album_included(true)
+    Model.enqueue_artist_update(id)
+
+    conn
+    |> put_flash(:info, "Including #{album.title}. Its songs and files are loading.")
+    |> redirect(to: ~p"/artists/#{id}")
+  end
+
+  def exclude_album(conn, %{"artist_id" => id, "album_id" => album_id}) do
+    {:ok, album} = id |> Model.get_artist_album!(album_id) |> Model.set_album_included(false)
+
+    conn
+    |> put_flash(:info, "Moved #{album.title} back to the additional albums.")
+    |> redirect(to: ~p"/artists/#{id}")
+  end
+
   defp list_paths, do: options(Local.list_paths())
 
   defp options(records), do: Enum.map(records, &{&1.name, &1.id})

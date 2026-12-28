@@ -219,6 +219,52 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       assert response =~ "File: 01 - Opener.flac"
     end
 
+    test "lists additional albums to include, and includes one", %{conn: conn, provider: provider} do
+      artist = artist_fixture()
+      Episodical.JobHelpers.stub_artist("mb-more")
+
+      {:ok, artist} =
+        Episodical.Model.update_artist(artist, %{
+          "provider_id" => provider.id,
+          "external_id" => "mb-more"
+        })
+
+      {:ok, _} =
+        Episodical.Model.store_artist_discography(artist, %{
+          "albums" => [
+            %{
+              "id" => "rg-live",
+              "title" => "Live in Duluth",
+              "album_type" => "Album · Live",
+              "default_included" => false
+            }
+          ]
+        })
+
+      [live] = Episodical.Repo.preload(artist, :albums).albums
+
+      response = conn |> get(~p"/artists/#{artist}") |> html_response(200)
+      assert response =~ "Additional albums"
+      assert response =~ "Live in Duluth"
+      assert response =~ ~s(href="/artists/#{artist.id}/albums/#{live.id}/include")
+
+      conn = post(build_conn(), ~p"/artists/#{artist}/albums/#{live}/include")
+
+      assert redirected_to(conn) == ~p"/artists/#{artist}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Including Live in Duluth"
+      assert Episodical.JobHelpers.wait_for_artist_update(artist.id)
+
+      response = build_conn() |> get(~p"/artists/#{artist}") |> html_response(200)
+      refute response =~ "Additional albums"
+      assert response =~ "Album · Live · Unknown year · 0 songs"
+      assert response =~ "Remove"
+
+      conn = delete(build_conn(), ~p"/artists/#{artist}/albums/#{live}/include")
+
+      assert redirected_to(conn) == ~p"/artists/#{artist}"
+      refute Episodical.Model.get_artist_album!(artist.id, live.id).is_included
+    end
+
     test "refresh reloads the albums", %{conn: conn, provider: provider} do
       artist = artist_fixture()
       Episodical.JobHelpers.stub_artist("mb-refresh")

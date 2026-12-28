@@ -1,7 +1,9 @@
 defmodule Request do
   @headers ["Content-Type": "application/json"]
 
-  def get(url, params \\ %{}, options \\ []) do
+  # `options` are the request headers; `http_options` go to HTTPoison, such
+  # as a longer `recv_timeout`.
+  def get(url, params \\ %{}, options \\ [], http_options \\ []) do
     query =
       if params == %{} do
         ""
@@ -9,7 +11,7 @@ defmodule Request do
         "?" <> URI.encode_query(params)
       end
 
-    HTTPoison.get(url <> query, options)
+    HTTPoison.get(url <> query, options, http_options)
   end
 
   def post(url, body, options \\ @headers) do

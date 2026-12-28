@@ -43,15 +43,27 @@
     </:subtitle>
   </.header>
 
-  <details :for={album <- @artist.albums} id={"album-#{album.id}"} class="mt-4 text-sm">
+  <details
+    :for={album <- Enum.filter(@artist.albums, & &1.is_included)}
+    id={"album-#{album.id}"}
+    class="mt-4 text-sm"
+  >
     <summary class="cursor-pointer font-semibold text-indigo-200">
       {album.title}
       <span class="ml-2 font-normal text-zinc-400">
-        {if album.released_at, do: album.released_at.year, else: "Unknown year"} · {album.song_count} songs
+        {album_summary(album)}
         <span :if={@artist.path}>
           · {Enum.count(album.songs, &(&1.files != []))} with files
         </span>
       </span>
+      <.link
+        :if={!default_album?(album)}
+        href={~p"/artists/#{@artist}/albums/#{album}/include"}
+        method="delete"
+        class="ml-3 font-normal text-indigo-200 hover:text-indigo-500"
+      >
+        Remove
+      </.link>
     </summary>
     <ol class="mt-2 ml-6 list-decimal text-indigo-300">
       <li :for={song <- album.songs} value={song.track_index}>
@@ -72,6 +84,32 @@
       </li>
     </ol>
   </details>
+</section>
+
+<section
+  :if={Enum.any?(@artist.albums, &(!&1.is_included))}
+  id="additional-albums"
+  class="mt-12"
+>
+  <.header class="text-base">
+    Additional albums
+    <:subtitle>
+      Live albums, compilations and other releases. Include one to load its songs and files.
+    </:subtitle>
+  </.header>
+
+  <.table id="additional-albums-table" rows={Enum.reject(@artist.albums, & &1.is_included)}>
+    <:col :let={album} label="Title">{album.title}</:col>
+    <:col :let={album} label="Type">{album.album_type}</:col>
+    <:col :let={album} label="Released">
+      {if album.released_at, do: album.released_at.year, else: "Unknown"}
+    </:col>
+    <:action :let={album}>
+      <.link href={~p"/artists/#{@artist}/albums/#{album}/include"} method="post">
+        <.button>Include</.button>
+      </.link>
+    </:action>
+  </.table>
 </section>
 
 <.link class="mt-8 block text-sm text-indigo-200 hover:text-indigo-500" navigate={~p"/artists"}>
