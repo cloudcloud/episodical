@@ -174,6 +174,17 @@ defmodule Episodical.ExternalTest do
       assert {:error, %Ecto.Changeset{}} = External.create_provider(@invalid_attrs)
     end
 
+    test "create_provider/1 only needs an access key for services that use one" do
+      attrs = %{name: "MusicBrainz", base_url: "https://musicbrainz.org", model_type: :artist}
+
+      assert {:ok, %Provider{access_key: nil}} =
+               External.create_provider(Map.put(attrs, :service_type, "musicbrainz"))
+
+      assert {:error, changeset} =
+               External.create_provider(Map.put(attrs, :service_type, "thetvdb"))
+      assert %{access_key: ["can't be blank"]} = errors_on(changeset)
+    end
+
     test "update_provider/2 with valid data updates the provider" do
       provider = provider_fixture()
 

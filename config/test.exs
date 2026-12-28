@@ -41,6 +41,9 @@ config :buildkite_test_collector,
 # Use the Request module by default for HTTP calls
 config :episodical, http_adapter: RequestStub
 
+# Don't pace the stubbed MusicBrainz requests
+config :episodical, musicbrainz_request_interval_ms: 0
+
 config :episodical, Episodical.Encryption,
   keys:
     System.get_env("ENCRYPTION_KEYS")
