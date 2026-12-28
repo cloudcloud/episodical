@@ -3,12 +3,12 @@ defmodule EpisodicalWeb.DocumentControllerTest do
 
   import Episodical.ModelFixtures
 
+  # Last checked at is set by the app, so it isn't needed to create a Document
   @create_attrs %{
     title: "some title",
     author: "some author",
     released_at: ~U[2025-02-07 22:58:00Z],
     is_read: true,
-    last_checked_at: ~U[2025-02-07 22:58:00.000000Z],
     should_auto_check: true,
     read_at: ~U[2025-02-07 22:58:00.000000Z]
   }
@@ -46,6 +46,7 @@ defmodule EpisodicalWeb.DocumentControllerTest do
       response = html_response(conn, 200)
       assert response =~ "New Document"
       assert response =~ ~r/<input[^>]*name="document\[title\]"[^>]*autofocus/
+      refute response =~ "document[last_checked_at]"
     end
   end
 

@@ -3,7 +3,8 @@ defmodule EpisodicalWeb.ArtistControllerTest do
 
   import Episodical.ModelFixtures
 
-  @create_attrs %{name: "some name", formed_year: 42, base_location: "some base_location", last_checked_at: ~U[2025-02-07 22:58:00.000000Z], should_auto_check: true}
+  # Last checked at is set by the app, so it isn't needed to create an Artist
+  @create_attrs %{name: "some name", formed_year: 42, base_location: "some base_location", should_auto_check: true}
   @update_attrs %{name: "some updated name", formed_year: 43, base_location: "some updated base_location", last_checked_at: ~U[2025-02-08 22:58:00.000000Z], should_auto_check: false}
   @invalid_attrs %{name: nil, formed_year: nil, base_location: nil, last_checked_at: nil, should_auto_check: nil}
 
@@ -23,6 +24,7 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       response = html_response(conn, 200)
       assert response =~ "New Artist"
       assert response =~ ~r/<input[^>]*name="artist\[name\]"[^>]*autofocus/
+      refute response =~ "artist[last_checked_at]"
     end
   end
 
