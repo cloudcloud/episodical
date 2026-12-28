@@ -11,8 +11,8 @@ defmodule EpisodicalWeb.AuditHTML do
   embed_templates "audit_html/*"
 
   @doc """
-  Renders the entity an audit log refers to. Episodics and Artists that still
-  exist are linked by name; anything else shows the raw type and id.
+  Renders the entity an audit log refers to. Episodics, Artists and Paths that
+  still exist are linked by name; anything else shows the raw type and id.
   """
   attr :log, Log, required: true
   attr :names, :map, required: true, doc: "names by entity type, then by id"
@@ -34,6 +34,7 @@ defmodule EpisodicalWeb.AuditHTML do
 
   defp entity_path("episodic", id), do: ~p"/episodics/#{id}"
   defp entity_path("artist", id), do: ~p"/artists/#{id}"
+  defp entity_path("path", id), do: ~p"/paths/#{id}"
 
   @doc """
   Renders which entries the page shows and links to the previous and next
