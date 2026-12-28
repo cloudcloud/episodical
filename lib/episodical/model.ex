@@ -29,8 +29,8 @@ defmodule Episodical.Model do
 
   @doc """
   Returns totals across every Episodic: the number of Episodics, of Episodes,
-  and of files matched to an Episode, and when the last successful file scan
-  finished (nil when no scan has succeeded yet). The counts follow the same
+  and of files matched to an Episode, and when the last successful Episodic
+  file scan finished (nil when no scan has succeeded yet). The counts follow the same
   rules as the totals in `list_episodics_sorted/1`, so they add up to them:
   specials (season 0) and unaired episodes only count once a file is linked.
   """
@@ -43,7 +43,7 @@ defmodule Episodical.Model do
   def episodic_summary do
     last_scan_at =
       from(l in Episodical.Audit.Log,
-        where: l.action_taken == "scan_files" and l.was_success,
+        where: l.action_taken == "scan_files" and l.entity_type == "episodic" and l.was_success,
         select: max(l.inserted_at)
       )
       |> Repo.one()
@@ -162,6 +162,25 @@ defmodule Episodical.Model do
         Episodic
         |> where([e], e.id in ^valid_ids)
         |> select([e], {e.id, e.title})
+        |> Repo.all()
+        |> Map.new()
+    end
+  end
+
+  @doc """
+  Returns a map of artist id to name for the given ids. Ids that are not
+  valid UUIDs, or that don't match an existing artist, are left out.
+  """
+  @spec artist_names([binary]) :: %{binary => String.t()}
+  def artist_names(ids) do
+    case Enum.filter(ids, &match?({:ok, _}, Ecto.UUID.cast(&1))) do
+      [] ->
+        %{}
+
+      valid_ids ->
+        Artist
+        |> where([a], a.id in ^valid_ids)
+        |> select([a], {a.id, a.name})
         |> Repo.all()
         |> Map.new()
     end

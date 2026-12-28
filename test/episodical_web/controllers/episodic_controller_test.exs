@@ -79,7 +79,9 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       episodic_fixture(%{title: "Older", release_year: 1990})
       episodic_fixture(%{title: "Newer", release_year: 2020})
 
-      conn = get(conn, ~p"/episodics?#{%{order_by: ["release_year"], order_directions: ["desc"]}}")
+      conn =
+        get(conn, ~p"/episodics?#{%{order_by: ["release_year"], order_directions: ["desc"]}}")
+
       conn = get(conn, ~p"/episodics")
 
       assert_in_order(html_response(conn, 200), ["Newer", "Older"])
@@ -152,16 +154,17 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
         assert Episodical.Model.file_find_matching_episode(episodic, matches, file)
       end
 
-      # Only a scan that succeeded counts, so the later failed scan and other
-      # actions are ignored.
+      # Only an Episodic scan that succeeded counts, so the later failed scan,
+      # an Artist's scan and other actions are ignored.
       at = fn log, time -> log |> Ecto.Changeset.change(inserted_at: time) |> Repo.update!() end
-      at.(log_fixture(%{action_taken: "scan_files"}), ~U[2026-03-04 05:06:07Z])
 
-      at.(
-        log_fixture(%{action_taken: "scan_files", was_success: false}),
-        ~U[2026-05-01 00:00:00Z]
-      )
+      scan = fn attrs ->
+        log_fixture(Map.merge(%{action_taken: "scan_files", entity_type: "episodic"}, attrs))
+      end
 
+      at.(scan.(%{}), ~U[2026-03-04 05:06:07Z])
+      at.(scan.(%{was_success: false}), ~U[2026-05-01 00:00:00Z])
+      at.(scan.(%{entity_type: "artist"}), ~U[2026-05-02 00:00:00Z])
       at.(log_fixture(%{action_taken: "update_episodic"}), ~U[2026-06-01 00:00:00Z])
 
       for path <- [~p"/episodics", ~p"/episodics/#{episodic}", ~p"/episodics/#{empty}/edit"] do
