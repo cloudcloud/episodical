@@ -195,26 +195,6 @@ defmodule EpisodicalWeb.EpisodicController do
     |> redirect(to: ~p"/episodics/#{id}")
   end
 
-  def watch(conn, %{"episodic_id" => id, "episode_id" => episode_id}) do
-    episode = Model.get_episode!(episode_id)
-
-    with true <- episode.episodic_id == id,
-         {:ok, episode} <- Model.toggle_episode_watched(episode) do
-      message = if episode.is_watched, do: "watched", else: "unwatched"
-
-      conn
-      |> put_flash(:info, "Marked episode #{message}.")
-      |> redirect(to: ~p"/episodics/#{id}")
-    else
-      _ ->
-        conn
-        |> put_flash(:error, "Unable to mark episode watched!")
-        |> redirect(to: ~p"/episodics/#{id}")
-    end
-  end
-
-  # Removes a file's match to its episode. Only the record linking them is
-  # deleted; the file stays on disk.
   def unmatch_file(conn, %{"episodic_id" => id, "file_id" => file_id}) do
     file = Local.get_file!(file_id)
 

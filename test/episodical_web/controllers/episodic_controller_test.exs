@@ -1,6 +1,8 @@
 defmodule EpisodicalWeb.EpisodicControllerTest do
   use EpisodicalWeb.ConnCase
 
+  import Phoenix.LiveViewTest
+
   alias Episodical.Repo
   alias Episodical.Workers.EpisodicalUpdate
 
@@ -496,7 +498,8 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
   describe "watch" do
     setup [:create_episodic]
 
-    test "toggles an episode between watched and unwatched", %{conn: conn, episodic: episodic} do
+    test "toggles an episode between watched and unwatched without reloading",
+         %{conn: conn, episodic: episodic} do
       # Shaped like a provider-loaded episode: never watched, no overview.
       episode =
         Repo.insert!(%Episodical.Model.Episodic.Episode{
@@ -507,16 +510,23 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
           is_watched: false
         })
 
-      conn = get(conn, ~p"/episodics/#{episodic}/watch/#{episode.id}")
-      assert redirected_to(conn) == ~p"/episodics/#{episodic}"
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) == "Marked episode watched."
+      # The Episodic page embeds the episode list as a LiveView
+      assert conn |> get(~p"/episodics/#{episodic}") |> html_response(200) =~
+               ~s(phx-value-id="#{episode.id}")
+
+      {:ok, view, html} =
+        live_isolated(conn, EpisodicalWeb.EpisodesLive, session: session(episodic))
+
+      assert html =~ "Mark watched"
+
+      button = "button[phx-value-id='#{episode.id}']"
+      assert view |> element(button) |> render_click() =~ "Mark unwatched"
 
       watched = Repo.reload!(episode)
       assert watched.is_watched
       assert watched.watched_at != nil
 
-      conn = get(build_conn(), ~p"/episodics/#{episodic}/watch/#{episode.id}")
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) == "Marked episode unwatched."
+      assert view |> element(button) |> render_click() =~ "Mark watched"
 
       unwatched = Repo.reload!(episode)
       refute unwatched.is_watched
@@ -527,10 +537,15 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       other = episodic_fixture(%{title: "Other"})
       episode = episode_fixture(%{episodic_id: other.id, is_watched: false})
 
-      conn = get(conn, ~p"/episodics/#{episodic}/watch/#{episode.id}")
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Unable"
+      {:ok, view, _html} =
+        live_isolated(conn, EpisodicalWeb.EpisodesLive, session: session(episodic))
+
+      render_click(view, "toggle_watched", %{"id" => episode.id})
+
       refute Repo.reload!(episode).is_watched
     end
+
+    defp session(episodic), do: %{"episodic_id" => episodic.id}
   end
 
   describe "refresh" do
