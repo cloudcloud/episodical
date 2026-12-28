@@ -97,19 +97,15 @@ defmodule EpisodicalWeb.ArtistControllerTest do
   end
 
   describe "create artist with a provider" do
+    # Every install has MusicBrainz as an artist provider
     setup do
-      %{
-        provider:
-          provider_fixture(%{
-            name: "MusicBrainz",
-            model_type: :artist,
-            service_type: "musicbrainz",
-            access_key: nil
-          })
-      }
+      assert [%{name: "MusicBrainz", service_type: "musicbrainz"} = provider] =
+               Episodical.External.list_providers_by_type("artist")
+
+      %{provider: provider}
     end
 
-    test "offers the only artist provider by default", %{conn: conn, provider: provider} do
+    test "offers the built-in MusicBrainz provider by default", %{conn: conn, provider: provider} do
       response = conn |> get(~p"/artists/new") |> html_response(200)
 
       assert response =~ ~s(name="artist[provider_id]")
