@@ -6,9 +6,26 @@ defmodule EpisodicalWeb.ArtistControllerTest do
   import Episodical.ModelFixtures
 
   # Last checked at is set by the app, so it isn't needed to create an Artist
-  @create_attrs %{name: "some name", formed_year: 42, base_location: "some base_location", should_auto_check: true}
-  @update_attrs %{name: "some updated name", formed_year: 43, base_location: "some updated base_location", last_checked_at: ~U[2025-02-08 22:58:00.000000Z], should_auto_check: false}
-  @invalid_attrs %{name: nil, formed_year: nil, base_location: nil, last_checked_at: nil, should_auto_check: nil}
+  @create_attrs %{
+    name: "some name",
+    formed_year: 42,
+    base_location: "some base_location",
+    should_auto_check: true
+  }
+  @update_attrs %{
+    name: "some updated name",
+    formed_year: 43,
+    base_location: "some updated base_location",
+    last_checked_at: ~U[2025-02-08 22:58:00.000000Z],
+    should_auto_check: false
+  }
+  @invalid_attrs %{
+    name: nil,
+    formed_year: nil,
+    base_location: nil,
+    last_checked_at: nil,
+    should_auto_check: nil
+  }
 
   describe "index" do
     test "lists all artists", %{conn: conn} do
@@ -67,7 +84,10 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       assert redirected_to(conn) == ~p"/artists/#{id}"
 
       conn = get(conn, ~p"/artists/#{id}")
-      assert html_response(conn, 200) =~ "Artist #{id}"
+      response = html_response(conn, 200)
+      assert response =~ "Artist #{id}"
+      assert response =~ "No albums loaded yet"
+      refute response =~ "/refresh"
     end
 
     test "renders errors when data is invalid", %{conn: conn} do
@@ -104,6 +124,8 @@ defmodule EpisodicalWeb.ArtistControllerTest do
         %{"id" => "mb-3", "name" => "DJ Radiohead"}
       ])
 
+      Episodical.JobHelpers.stub_artist("mb-1")
+
       conn = post(conn, ~p"/artists", artist: create_with(provider, "Radiohead", 1985))
 
       assert %{id: id} = redirected_params(conn)
@@ -113,6 +135,15 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       artist = Episodical.Model.get_artist!(id)
       assert artist.provider_id == provider.id
       assert artist.external_id == "mb-1"
+
+      # Linking the match loads its albums in the background
+      assert Episodical.JobHelpers.wait_for_artist_update(id)
+
+      response = build_conn() |> get(~p"/artists/#{id}") |> html_response(200)
+      assert response =~ "First Album"
+      assert response =~ "1995 · 2 songs"
+      assert response =~ "Opener"
+      assert response =~ "4:05"
     end
 
     test "goes to the selection page when several formed that year",
@@ -145,7 +176,11 @@ defmodule EpisodicalWeb.ArtistControllerTest do
     end
 
     test "still creates the artist when the search fails", %{conn: conn, provider: provider} do
-      RequestStub.set_response(:get, search_url("Failed Search"), {:ok, %{status_code: 500, body: ""}})
+      RequestStub.set_response(
+        :get,
+        search_url("Failed Search"),
+        {:ok, %{status_code: 500, body: ""}}
+      )
 
       conn = post(conn, ~p"/artists", artist: create_with(provider, "Failed Search", 2000))
 
@@ -156,11 +191,34 @@ defmodule EpisodicalWeb.ArtistControllerTest do
 
     test "shows the linked provider", %{conn: conn, provider: provider} do
       artist = artist_fixture()
-      {:ok, artist} = Episodical.Model.associate_artist_provider(artist, provider, "mb-1")
+      Episodical.JobHelpers.stub_artist("mb-show")
+      {:ok, artist} = Episodical.Model.associate_artist_provider(artist, provider, "mb-show")
+      assert Episodical.JobHelpers.wait_for_artist_update(artist.id)
 
       response = conn |> get(~p"/artists/#{artist}") |> html_response(200)
 
-      assert response =~ "MusicBrainz - mb-1"
+      assert response =~ "MusicBrainz - mb-show"
+      assert response =~ ~s(href="/artists/#{artist.id}/refresh")
+    end
+
+    test "refresh reloads the albums", %{conn: conn, provider: provider} do
+      artist = artist_fixture()
+      Episodical.JobHelpers.stub_artist("mb-refresh")
+
+      {:ok, artist} =
+        Episodical.Model.update_artist(artist, %{
+          "provider_id" => provider.id,
+          "external_id" => "mb-refresh"
+        })
+
+      conn = get(conn, ~p"/artists/#{artist}/refresh")
+
+      assert redirected_to(conn) == ~p"/artists/#{artist}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Refresh started"
+      assert Episodical.JobHelpers.wait_for_artist_update(artist.id)
+
+      assert [%{title: "First Album"}] =
+               Episodical.Repo.preload(artist, :albums, force: true).albums
     end
   end
 

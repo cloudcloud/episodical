@@ -26,6 +26,8 @@ defmodule EpisodicalWeb.Router do
 
     resources "/artists", ArtistController do
       resources "/associate", ArtistAssociateController, only: [:show, :create]
+
+      get "/refresh", ArtistController, :refresh
     end
 
     resources "/documents", DocumentController

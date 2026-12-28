@@ -1,10 +1,14 @@
 defmodule EpisodicalWeb.ArtistController do
   use EpisodicalWeb, :controller
 
+  import Ecto.Query, only: [from: 2]
+
   alias Episodical.External
   alias Episodical.Local
   alias Episodical.Model
   alias Episodical.Model.Artist
+  alias Episodical.Model.Artist.Album
+  alias Episodical.Model.Artist.Song
   alias Episodical.Repo
 
   def index(conn, _params) do
@@ -63,7 +67,8 @@ defmodule EpisodicalWeb.ArtistController do
         conn
         |> put_flash(
           :info,
-          "Artist created and matched to \"#{match["name"]}\" on #{provider.name}."
+          "Artist created and matched to \"#{match["name"]}\" on #{provider.name}. " <>
+            "Its albums are loading."
         )
         |> redirect(to: ~p"/artists/#{artist}")
 
@@ -95,7 +100,13 @@ defmodule EpisodicalWeb.ArtistController do
   defp find_artist_provider(_id), do: nil
 
   def show(conn, %{"id" => id}) do
-    artist = Model.get_artist!(id) |> Repo.preload([:path, :provider])
+    albums =
+      from(a in Album,
+        order_by: [asc_nulls_last: a.released_at, asc: a.title],
+        preload: [songs: ^from(s in Song, order_by: s.track_index)]
+      )
+
+    artist = Model.get_artist!(id) |> Repo.preload([:path, :provider, albums: albums])
     render(conn, :show, artist: artist)
   end
 
@@ -137,6 +148,17 @@ defmodule EpisodicalWeb.ArtistController do
     conn
     |> put_flash(:info, "Artist deleted successfully.")
     |> redirect(to: ~p"/artists")
+  end
+
+  def refresh(conn, %{"artist_id" => id}) do
+    Model.enqueue_artist_update(id)
+
+    conn
+    |> put_flash(
+      :info,
+      "Refresh started. Albums will update shortly; results appear on the Audit page."
+    )
+    |> redirect(to: ~p"/artists/#{id}")
   end
 
   defp list_paths, do: options(Local.list_paths())

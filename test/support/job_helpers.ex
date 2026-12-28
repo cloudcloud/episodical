@@ -6,6 +6,7 @@ defmodule Episodical.JobHelpers do
   and fails noisily, so tests that start one should wait for it to finish.
   """
 
+  alias Episodical.Workers.ArtistUpdate
   alias Episodical.Workers.EpisodicalUpdate
 
   @doc """
@@ -15,6 +16,15 @@ defmodule Episodical.JobHelpers do
   @spec wait_for_update(binary(), non_neg_integer()) :: boolean()
   def wait_for_update(episodic_id, timeout_ms \\ 5_000) do
     wait_for_job(EpisodicalUpdate, %{"id" => episodic_id}, timeout_ms)
+  end
+
+  @doc """
+  Waits until the ArtistUpdate job for `artist_id` has finished, whether it
+  completed or failed. Returns `true`, or `false` on timeout.
+  """
+  @spec wait_for_artist_update(binary(), non_neg_integer()) :: boolean()
+  def wait_for_artist_update(artist_id, timeout_ms \\ 5_000) do
+    wait_for_job(ArtistUpdate, %{"id" => artist_id}, timeout_ms)
   end
 
   @doc """
@@ -71,5 +81,72 @@ defmodule Episodical.JobHelpers do
            })
        }}
     )
+  end
+
+  @doc """
+  Stubs MusicBrainz's responses for the artist `mbid` with one album of two
+  songs, so a refresh job for it completes.
+  """
+  @spec stub_artist(String.t()) :: :ok
+  def stub_artist(mbid) do
+    api = "https://musicbrainz.org/ws/2"
+
+    groups =
+      URI.encode_query([
+        {"artist", mbid},
+        {"type", "album"},
+        {"fmt", "json"},
+        {"limit", 100},
+        {"offset", 0}
+      ])
+
+    releases =
+      URI.encode_query([
+        {"release-group", "#{mbid}-album"},
+        {"status", "official"},
+        {"inc", "recordings"},
+        {"fmt", "json"},
+        {"limit", 25}
+      ])
+
+    stub_json("#{api}/artist/#{mbid}?fmt=json", %{"id" => mbid, "name" => "Artist #{mbid}"})
+
+    stub_json("#{api}/release-group?#{groups}", %{
+      "release-group-count" => 1,
+      "release-groups" => [
+        %{
+          "id" => "#{mbid}-album",
+          "title" => "First Album",
+          "primary-type" => "Album",
+          "secondary-types" => [],
+          "first-release-date" => "1995-03-13"
+        }
+      ]
+    })
+
+    stub_json("#{api}/release?#{releases}", %{
+      "releases" => [
+        %{
+          "date" => "1995-03-13",
+          "media" => [
+            %{
+              "position" => 1,
+              "tracks" => [
+                %{
+                  "title" => "Opener",
+                  "length" => 245_000,
+                  "recording" => %{"id" => "#{mbid}-1"}
+                },
+                %{"title" => "Closer", "length" => 61_000, "recording" => %{"id" => "#{mbid}-2"}}
+              ]
+            }
+          ]
+        }
+      ]
+    })
+  end
+
+  defp stub_json(url, body) do
+    RequestStub.set_response(:get, url, {:ok, %{status_code: 200, body: Jason.encode!(body)}})
   end
 end
