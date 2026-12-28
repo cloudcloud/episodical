@@ -28,7 +28,7 @@
   </:col>
   <:col :let={log} label="Action">{log.action_taken}</:col>
   <:col :let={log} label="Entity">
-    <.entity log={log} episodics={@episodics} />
+    <.entity log={log} names={@names} />
   </:col>
   <:col :let={log} label="Result">
     <.pill_box :if={log.was_success} text="Success" colour="green" />

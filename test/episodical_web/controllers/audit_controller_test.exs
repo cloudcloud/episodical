@@ -31,16 +31,32 @@ defmodule EpisodicalWeb.AuditControllerTest do
       assert response =~ "Failed"
     end
 
+    test "links logs to the artist they refer to", %{conn: conn} do
+      artist = artist_fixture(%{name: "Linked Artist"})
+      log_fixture(%{entity_type: "artist", entity_id: artist.id, action_taken: "scan_files"})
+
+      response = conn |> get(~p"/audit") |> html_response(200)
+
+      assert response =~ "scan_files"
+      assert response =~ "Linked Artist"
+      assert response =~ ~s(href="/artists/#{artist.id}")
+      refute response =~ ~s(href="/episodics/#{artist.id}")
+    end
+
     test "shows the raw entity when it can't be linked", %{conn: conn} do
       missing_id = Ecto.UUID.generate()
+      artist = artist_fixture()
       log_fixture(%{entity_type: "episodic", entity_id: missing_id})
       log_fixture(%{entity_type: "artist", entity_id: "not-a-uuid"})
+      # An Artist's id logged against another type isn't linked to the Artist
+      log_fixture(%{entity_type: "episodic", entity_id: artist.id})
 
       response = conn |> get(~p"/audit") |> html_response(200)
 
       assert response =~ missing_id
       assert response =~ "not-a-uuid"
       refute response =~ ~s(href="/episodics/#{missing_id}")
+      refute response =~ ~s(href="/artists/#{artist.id}")
     end
 
     test "lists logs newest first", %{conn: conn} do

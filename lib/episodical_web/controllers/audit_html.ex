@@ -11,28 +11,29 @@ defmodule EpisodicalWeb.AuditHTML do
   embed_templates "audit_html/*"
 
   @doc """
-  Renders the entity an audit log refers to. Episodics that still exist are
-  linked by title; anything else shows the raw type and id.
+  Renders the entity an audit log refers to. Episodics and Artists that still
+  exist are linked by name; anything else shows the raw type and id.
   """
   attr :log, Log, required: true
-  attr :episodics, :map, required: true
+  attr :names, :map, required: true, doc: "names by entity type, then by id"
 
   def entity(assigns) do
-    assigns = assign(assigns, :title, episodic_title(assigns.log, assigns.episodics))
+    %{entity_type: type, entity_id: id} = assigns.log
+    name = get_in(assigns.names, [type, id])
+    assigns = assign(assigns, name: name, href: name && entity_path(type, id))
 
     ~H"""
-    <.link
-      :if={@title}
-      navigate={~p"/episodics/#{@log.entity_id}"}
-      class="font-semibold text-indigo-200 hover:text-zinc-500"
-    >
-      {@title}
+    <.link :if={@href} navigate={@href} class="font-semibold text-indigo-200 hover:text-zinc-500">
+      {@name}
     </.link>
-    <span :if={!@title}>
+    <span :if={!@href}>
       {@log.entity_type} <span class="font-mono text-xs text-zinc-400">{@log.entity_id}</span>
     </span>
     """
   end
+
+  defp entity_path("episodic", id), do: ~p"/episodics/#{id}"
+  defp entity_path("artist", id), do: ~p"/artists/#{id}"
 
   @doc """
   Renders which entries the page shows and links to the previous and next
@@ -90,11 +91,6 @@ defmodule EpisodicalWeb.AuditHTML do
 
     ~p"/audit?#{params}"
   end
-
-  defp episodic_title(%Log{entity_type: "episodic", entity_id: id}, episodics),
-    do: Map.get(episodics, id)
-
-  defp episodic_title(_log, _episodics), do: nil
 
   def format_timestamp(nil), do: ""
   def format_timestamp(datetime), do: Calendar.strftime(datetime, "%Y-%m-%d %H:%M:%S UTC")

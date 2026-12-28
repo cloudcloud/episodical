@@ -7,13 +7,17 @@ defmodule EpisodicalWeb.AuditController do
   def index(conn, params) do
     {logs, meta} = Audit.list_logs_paged(params)
 
-    episodic_ids =
-      for %{entity_type: "episodic", entity_id: id} <- logs, uniq: true, do: id
-
     render(conn, :index,
       logs: logs,
       meta: meta,
-      episodics: Model.episodic_titles(episodic_ids)
+      names: %{
+        "episodic" => Model.episodic_titles(entity_ids(logs, "episodic")),
+        "artist" => Model.artist_names(entity_ids(logs, "artist"))
+      }
     )
+  end
+
+  defp entity_ids(logs, type) do
+    for %{entity_type: ^type, entity_id: id} <- logs, uniq: true, do: id
   end
 end
