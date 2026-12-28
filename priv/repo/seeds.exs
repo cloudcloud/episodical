@@ -35,6 +35,14 @@ config = [
     is_active: true
   },
   %{
+    # Only files with one of these extensions are scanned as an Artist's
+    # songs, compared case-insensitively; artwork, playlists, and .cue or .log
+    # files are skipped.
+    name: "artist_audio_extensions",
+    value: "aac, aif, aiff, alac, ape, flac, m4a, mp3, ogg, opus, wav, wma",
+    is_active: true
+  },
+  %{
     name: "episodic_auto_update_interval",
     value: "24",
     is_active: true

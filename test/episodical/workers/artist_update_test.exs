@@ -32,7 +32,8 @@ defmodule Episodical.Workers.ArtistUpdateTest do
   test "loads the albums and songs, then records it", %{artist: artist} do
     Episodical.JobHelpers.stub_artist("mb-worker")
 
-    assert {:ok, updated} = ArtistUpdate.perform(%{"id" => artist.id})
+    # Without a Path, there are no files to scan
+    assert {:ok, updated, 0} = ArtistUpdate.perform(%{"id" => artist.id})
     assert updated.last_checked_at
 
     assert [album] = Repo.all(Album) |> Repo.preload(:songs)
@@ -48,6 +49,38 @@ defmodule Episodical.Workers.ArtistUpdateTest do
 
     assert [%Log{action_taken: "update_artist", was_success: true, entity_type: "artist"}] =
              Repo.all(Log)
+  end
+
+  @tag :tmp_dir
+  test "scans the Path after loading and records the result",
+       %{artist: artist, tmp_dir: tmp_dir} do
+    Episodical.JobHelpers.stub_artist("mb-worker")
+    File.mkdir_p!(Path.join([tmp_dir, "some name", "First Album"]))
+    File.write!(Path.join([tmp_dir, "some name", "First Album", "02 - Closer.flac"]), "")
+
+    path = Episodical.LocalFixtures.path_fixture(%{name: tmp_dir})
+    {:ok, _} = Model.update_artist(artist, %{"path_id" => path.id})
+
+    assert {:ok, _artist, 1} = ArtistUpdate.perform(%{"id" => artist.id})
+
+    assert [%{song: %Song{title: "Closer"}}] =
+             Repo.all(Episodical.Local.File) |> Repo.preload(:song)
+
+    assert [
+             %Log{action_taken: "scan_files", was_success: true, debug: "1 file matched" <> _},
+             %Log{action_taken: "update_artist", was_success: true}
+           ] = Repo.all(from l in Log, order_by: l.action_taken)
+  end
+
+  test "records a scan that can't run without failing the refresh", %{artist: artist} do
+    Episodical.JobHelpers.stub_artist("mb-worker")
+    path = Episodical.LocalFixtures.path_fixture(%{name: "/does/not/exist"})
+    {:ok, _} = Model.update_artist(artist, %{"path_id" => path.id})
+
+    assert {:ok, _artist, 0} = ArtistUpdate.perform(%{"id" => artist.id})
+
+    assert [%Log{action_taken: "scan_files", was_success: false}, %Log{was_success: true}] =
+             Repo.all(from l in Log, order_by: l.action_taken)
   end
 
   test "records a failure when the provider can't be read", %{artist: artist} do

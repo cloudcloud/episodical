@@ -310,11 +310,22 @@ defmodule Episodical.Model do
   end
 
   @doc """
-  Deletes a artist.
+  Deletes a artist, with its albums and songs. Any files matched to it are
+  unlinked first.
   """
   @spec delete_artist(Artist.t()) :: {:ok, Artist.t()} | {:error, Ecto.Changeset.t()}
   def delete_artist(%Artist{} = artist) do
-    Repo.delete(artist)
+    Repo.transaction(fn ->
+      # Files reference artists and songs without a cascade, so unlink them
+      # first; the files themselves belong to their Path.
+      from(f in Local.File, where: f.artist_id == ^artist.id)
+      |> Repo.update_all(set: [artist_id: nil, song_id: nil])
+
+      case Repo.delete(artist) do
+        {:ok, artist} -> artist
+        {:error, changeset} -> Repo.rollback(changeset)
+      end
+    end)
   end
 
   @doc """

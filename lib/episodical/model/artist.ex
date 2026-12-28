@@ -17,6 +17,7 @@ defmodule Episodical.Model.Artist do
     provider: Episodical.External.Provider.t(),
     path: Path.t() | nil,
     albums: [Episodical.Model.Artist.Album.t()],
+    files: [Episodical.Local.File.t()],
     inserted_at: DateTime.t(),
     updated_at: DateTime.t()
   }
@@ -34,6 +35,7 @@ defmodule Episodical.Model.Artist do
     belongs_to :provider, Episodical.External.Provider
     belongs_to :path, Path
     has_many :albums, Episodical.Model.Artist.Album
+    has_many :files, Episodical.Local.File
 
     timestamps(type: :utc_datetime)
   end

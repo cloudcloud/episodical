@@ -9,6 +9,7 @@ defmodule Episodical.Model.Artist.Song do
     track_index: Integer.t(),
     external_id: String.t() | nil,
     album: Episodical.Model.Artist.Album.t(),
+    files: [Episodical.Local.File.t()],
     inserted_at: DateTime.t(),
     updated_at: DateTime.t()
   }
@@ -22,6 +23,7 @@ defmodule Episodical.Model.Artist.Song do
     field :external_id, :string
 
     belongs_to :album, Episodical.Model.Artist.Album, foreign_key: :artist_album_id
+    has_many :files, Episodical.Local.File
 
     timestamps(type: :utc_datetime)
   end
