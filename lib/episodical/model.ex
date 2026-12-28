@@ -428,6 +428,26 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Marks every episode in one season of an Episodic watched, or unwatched.
+  Episodes already in that state are left alone, so an episode watched
+  earlier keeps its watched_at. Returns the number of episodes changed.
+  """
+  @spec set_season_watched(String.t(), integer(), boolean()) :: non_neg_integer()
+  def set_season_watched(episodic_id, season, watched?) do
+    watched_at = if watched?, do: DateTime.utc_now()
+
+    {count, _} =
+      from(e in Episode,
+        where: e.episodic_id == ^episodic_id and e.season == ^season and e.is_watched != ^watched?
+      )
+      |> Repo.update_all(
+        set: [is_watched: watched?, watched_at: watched_at, updated_at: DateTime.utc_now()]
+      )
+
+    count
+  end
+
+  @doc """
   Flips an episode between watched and unwatched.
   """
   @spec toggle_episode_watched(Episode.t()) :: {:ok, Episode.t()} | {:error, Ecto.Changeset.t()}
