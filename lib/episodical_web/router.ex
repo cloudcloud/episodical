@@ -28,6 +28,8 @@ defmodule EpisodicalWeb.Router do
       resources "/associate", ArtistAssociateController, only: [:show, :create]
 
       get "/refresh", ArtistController, :refresh
+      post "/albums/:album_id/include", ArtistController, :include_album
+      delete "/albums/:album_id/include", ArtistController, :exclude_album
     end
 
     resources "/documents", DocumentController

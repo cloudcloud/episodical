@@ -22,4 +22,24 @@ defmodule EpisodicalWeb.ArtistHTML do
   def song_length(seconds) do
     "#{div(seconds, 60)}:#{seconds |> rem(60) |> Integer.to_string() |> String.pad_leading(2, "0")}"
   end
+
+  @doc """
+  Whether an album is one included by default: a studio album or EP. Others
+  were included by choice, and can be removed again.
+  """
+  @spec default_album?(Episodical.Model.Artist.Album.t()) :: boolean()
+  def default_album?(album), do: album.album_type in ["Album", "EP"]
+
+  @doc """
+  Describes an album by its type (unless it's a plain album), year, and
+  number of songs, such as "EP · 1996 · 4 songs".
+  """
+  @spec album_summary(Episodical.Model.Artist.Album.t()) :: String.t()
+  def album_summary(album) do
+    year = if album.released_at, do: album.released_at.year, else: "Unknown year"
+
+    [album.album_type != "Album" && album.album_type, year, "#{album.song_count || 0} songs"]
+    |> Enum.reject(&(&1 in [nil, false]))
+    |> Enum.join(" · ")
+  end
 end

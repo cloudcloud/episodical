@@ -94,7 +94,7 @@ defmodule Episodical.JobHelpers do
     groups =
       URI.encode_query([
         {"artist", mbid},
-        {"type", "album"},
+        {"type", "album|ep"},
         {"fmt", "json"},
         {"limit", 100},
         {"offset", 0}

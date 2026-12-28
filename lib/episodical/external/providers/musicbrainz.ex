@@ -21,6 +21,8 @@ defmodule Episodical.External.Provider.MusicBrainz do
      "Episodical/#{Episodical.Application.version()} ( https://github.com/cloudcloud/episodical )"},
     {"Accept", "application/json"}
   ]
+  # MusicBrainz can take several seconds to answer when it's busy
+  @http_options [timeout: 30_000, recv_timeout: 30_000]
   @service_type "musicbrainz"
   @request_module Application.compile_env(:episodical, :http_adapter, Request)
 
@@ -66,19 +68,16 @@ defmodule Episodical.External.Provider.MusicBrainz do
   end
 
   @doc """
-  Fetches an artist and its studio albums, each with the tracks of its
-  earliest official release.
+  Fetches an artist and every album and EP in its discography, without their
+  songs (see `get_album_songs/2`).
 
   Returns the artist as a map with `"id"`, `"name"`, `"formed_year"` (an
   integer, or nil when unknown), `"base_location"` (the artist's area, or
   nil), and `"albums"`. Each album has `"id"` (the release group's id),
-  `"title"`, `"released_at"` (a `Date`, or nil), and `"songs"`, each with
-  `"id"` (the recording's id), `"title"`, `"track_index"` (counting across
-  every disc), and `"length_seconds"` (nil when unknown).
-
-  Only release groups whose primary type is Album and which have no secondary
-  type (such as Live or Compilation) are included. An album whose tracks
-  can't be loaded is kept with no songs.
+  `"title"`, `"released_at"` (a `Date`, or nil), `"album_type"` (its primary
+  type with any secondary types, such as `"Album"`, `"EP"` or
+  `"Album · Live"`), and `"default_included"`: true for studio albums and EPs,
+  the ones without a secondary type such as Live or Compilation.
   """
   @spec get_artist(Provider.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def get_artist(%Provider{model_type: :artist}, id) do
@@ -105,7 +104,7 @@ defmodule Episodical.External.Provider.MusicBrainz do
     query =
       URI.encode_query([
         {"artist", artist_id},
-        {"type", "album"},
+        {"type", "album|ep"},
         {"fmt", "json"},
         {"limit", @page_size},
         {"offset", page * @page_size}
@@ -113,7 +112,7 @@ defmodule Episodical.External.Provider.MusicBrainz do
 
     case api_call("#{@base_url}release-group?#{query}") do
       {:ok, %{"release-groups" => groups} = response} when is_list(groups) ->
-        acc = acc ++ Enum.filter(groups, &studio_album?/1)
+        acc = acc ++ Enum.filter(groups, &(&1["primary-type"] in ["Album", "EP"]))
         seen = (page + 1) * @page_size
 
         if groups == [] or seen >= (response["release-group-count"] || 0) do
@@ -137,41 +136,55 @@ defmodule Episodical.External.Provider.MusicBrainz do
     end
   end
 
-  defp studio_album?(group) do
-    group["primary-type"] == "Album" and group["secondary-types"] in [nil, []]
-  end
-
   defp album(group) do
+    secondary = group["secondary-types"] || []
+
     %{
       "id" => group["id"],
       "title" => group["title"],
       "released_at" => date(group["first-release-date"]),
-      "songs" => songs(group["id"])
+      "album_type" => Enum.join([group["primary-type"] | secondary], " · "),
+      "default_included" => secondary == []
     }
   end
 
-  # The tracks of the release group's earliest official release. MusicBrainz
-  # lists at most 25 releases with their tracks per request, which covers the
-  # original release of all but the most reissued albums.
-  defp songs(group_id) do
-    query =
-      URI.encode_query([
-        {"release-group", group_id},
-        {"status", "official"},
-        {"inc", "recordings"},
-        {"fmt", "json"},
-        {"limit", 25}
-      ])
+  @doc """
+  Fetches the songs of an album (a release group), taken from its earliest
+  official release, or its earliest release of any kind (such as a promo)
+  when it has no official one. Each song has `"id"` (the recording's id),
+  `"title"`, `"track_index"` (counting across every disc), and
+  `"length_seconds"` (nil when unknown).
 
-    case api_call("#{@base_url}release?#{query}") do
-      {:ok, %{"releases" => [_ | _] = releases}} ->
-        releases
-        |> Enum.min_by(&release_order/1)
-        |> tracks()
+  MusicBrainz lists at most 25 releases with their tracks per request, which
+  covers the original release of all but the most reissued albums. Returns
+  `:error` when the album has no release or can't be read.
+  """
+  @spec get_album_songs(Provider.t(), String.t()) :: {:ok, [map()]} | :error
+  def get_album_songs(%Provider{model_type: :artist}, group_id) do
+    with {:ok, []} <- releases(group_id, [{"status", "official"}]),
+         {:ok, []} <- releases(group_id, []) do
+      Logger.warning("No releases for release group #{group_id}")
+      :error
+    else
+      {:ok, releases} ->
+        {:ok, releases |> Enum.min_by(&release_order/1) |> tracks()}
 
       _ ->
         Logger.warning("No tracks loaded for release group #{group_id}")
-        []
+        :error
+    end
+  end
+
+  defp releases(group_id, filters) do
+    query =
+      URI.encode_query(
+        [{"release-group", group_id}] ++
+          filters ++ [{"inc", "recordings"}, {"fmt", "json"}, {"limit", 25}]
+      )
+
+    case api_call("#{@base_url}release?#{query}") do
+      {:ok, %{"releases" => releases}} when is_list(releases) -> {:ok, releases}
+      _ -> :error
     end
   end
 
@@ -234,15 +247,15 @@ defmodule Episodical.External.Provider.MusicBrainz do
   defp escape(name), do: String.replace(name, ~r/([+\-&|!(){}\[\]^"~*?:\\\/])/, "\\\\\\1")
 
   # MusicBrainz answers 503 when its rate limit is exceeded (it counts every
-  # client sharing an IP address), so those requests are retried after a
-  # growing pause.
-  @retries 3
+  # client sharing an IP address), and can be slow to answer when busy, so
+  # those requests are retried after a growing pause.
+  @retries 5
 
   defp api_call(url, attempt \\ 0) do
     RateLimiter.wait()
 
-    case url |> @request_module.get(%{}, @headers) |> handle_response() do
-      {:error, :rate_limited} when attempt < @retries ->
+    case url |> @request_module.get(%{}, @headers, @http_options) |> handle_response() do
+      {:error, reason} when attempt < @retries and reason in [:rate_limited, :timeout] ->
         Process.sleep(interval() * 2 ** (attempt + 1))
         api_call(url, attempt + 1)
 
@@ -263,6 +276,7 @@ defmodule Episodical.External.Provider.MusicBrainz do
   defp handle_response({:ok, %{status_code: 404}}), do: {:error, :not_found}
   defp handle_response({:ok, %{status_code: 503}}), do: {:error, :rate_limited}
   defp handle_response({:ok, %{status_code: status}}), do: {:error, {:status, status}}
+  defp handle_response({:error, %{reason: :timeout}}), do: {:error, :timeout}
   defp handle_response({:error, reason}), do: {:error, reason}
   defp handle_response(_unexpected), do: {:error, :unexpected_response}
 end

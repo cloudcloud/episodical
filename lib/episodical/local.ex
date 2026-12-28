@@ -288,8 +288,8 @@ defmodule Episodical.Local do
   end
 
   @doc """
-  Takes an Artist with an associated Path, preloaded with its albums and their
-  songs, and links the audio files on disk to the songs they hold.
+  Takes an Artist with an associated Path, preloaded with the albums to match
+  (its included ones) and their songs, and links the audio files on disk to the songs they hold.
 
   The Artist's folder is the folder directly under the Path named like the
   Artist (or the Path itself, when it's named like the Artist), compared

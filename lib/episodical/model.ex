@@ -364,11 +364,14 @@ defmodule Episodical.Model do
   @doc """
   Stores an Artist's discography, as loaded by
   `Episodical.External.Provider.MusicBrainz.get_artist/2`, and marks the
-  Artist checked.
+  Artist checked. An album's songs are stored when it has a `"songs"` list;
+  without one, the songs (and song count) already stored are kept.
 
   Albums and songs are matched to the ones already stored by their provider
   ids and updated in place. Any the provider no longer lists are kept rather
-  than deleted, as Episodes are, so anything linked to them survives.
+  than deleted, as Episodes are, so anything linked to them survives. A new
+  album is included when it's `"default_included"`; an album already stored
+  keeps whether it's included.
   """
   @spec store_artist_discography(Artist.t(), map()) :: {:ok, Artist.t()} | {:error, term()}
   def store_artist_discography(%Artist{} = artist, %{"albums" => albums}) do
@@ -376,9 +379,9 @@ defmodule Episodical.Model do
 
     Repo.transaction(fn ->
       for album <- Enum.uniq_by(albums, & &1["id"]) do
-        songs = Enum.uniq_by(album["songs"] || [], & &1["id"])
-        album_id = upsert_album(artist, album, length(songs), now)
-        upsert_songs(album_id, songs, now)
+        songs = album["songs"] && Enum.uniq_by(album["songs"], & &1["id"])
+        album_id = upsert_album(artist, album, songs, now)
+        upsert_songs(album_id, songs || [], now)
       end
 
       case update_artist(artist, %{"last_checked_at" => DateTime.utc_now()}) do
@@ -388,12 +391,45 @@ defmodule Episodical.Model do
     end)
   end
 
-  defp upsert_album(artist, album, song_count, now) do
+  @doc """
+  Whether each of an Artist's stored albums is included, by the album's
+  provider id.
+  """
+  @spec artist_album_inclusion(Artist.t()) :: %{String.t() => boolean()}
+  def artist_album_inclusion(%Artist{} = artist) do
+    from(a in Album, where: a.artist_id == ^artist.id, select: {a.external_id, a.is_included})
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  @doc """
+  Gets one of an Artist's albums.
+
+  Raises `Ecto.NoResultsError` if the Artist has no such Album.
+  """
+  @spec get_artist_album!(String.t(), String.t()) :: Album.t()
+  def get_artist_album!(artist_id, id), do: Repo.get_by!(Album, id: id, artist_id: artist_id)
+
+  @doc """
+  Includes an album in its Artist's discography, or leaves it out. Included
+  albums have their songs loaded and their files found on the next refresh.
+  """
+  @spec set_album_included(Album.t(), boolean()) ::
+          {:ok, Album.t()} | {:error, Ecto.Changeset.t()}
+  def set_album_included(%Album{} = album, included?) do
+    update_album(album, %{is_included: included?})
+  end
+
+  defp upsert_album(artist, album, songs, now) do
     released_at =
       case album["released_at"] do
         %Date{} = date -> DateTime.new!(date, ~T[00:00:00])
         _ -> nil
       end
+
+    # Without songs, the stored song count is still right, so it's kept
+    replace =
+      [:title, :released_at, :album_type, :updated_at] ++ if(songs, do: [:song_count], else: [])
 
     {1, [%{id: id}]} =
       Repo.insert_all(
@@ -405,12 +441,14 @@ defmodule Episodical.Model do
             external_id: album["id"],
             title: album["title"],
             released_at: released_at,
-            song_count: song_count,
+            album_type: album["album_type"] || "Album",
+            is_included: Map.get(album, "default_included", true),
+            song_count: songs && length(songs),
             inserted_at: now,
             updated_at: now
           }
         ],
-        on_conflict: {:replace, [:title, :released_at, :song_count, :updated_at]},
+        on_conflict: {:replace, replace},
         conflict_target: [:artist_id, :external_id],
         returning: [:id]
       )

@@ -43,6 +43,22 @@ defmodule Episodical.External.Provider.MusicBrainzTest do
     end
   end
 
+  describe "requests" do
+    test "are retried while MusicBrainz is slow or busy", %{provider: provider} do
+      stub_response(
+        "#{@api}/artist/busy?fmt=json",
+        {:sequence,
+         [
+           {:error, %HTTPoison.Error{reason: :timeout}},
+           {:ok, %{status_code: 503, body: ""}},
+           {:ok, %{status_code: 200, body: Jason.encode!(%{"name" => "Busy"})}}
+         ]}
+      )
+
+      assert {:ok, "Busy"} = MusicBrainz.get_artist_name(provider, "busy")
+    end
+  end
+
   describe "get_artist_name/2" do
     test "returns the artist's name", %{provider: provider} do
       stub_get("#{@api}/artist/#{@artist_id}?fmt=json", %{
@@ -61,7 +77,7 @@ defmodule Episodical.External.Provider.MusicBrainzTest do
   end
 
   describe "get_artist/2" do
-    test "loads studio albums across pages, with the earliest official release's tracks",
+    test "lists every album and EP across pages, including the studio ones by default",
          %{provider: provider} do
       stub_get("#{@api}/artist/#{@artist_id}?fmt=json", %{
         "id" => @artist_id,
@@ -75,33 +91,15 @@ defmodule Episodical.External.Provider.MusicBrainzTest do
         "release-group-count" => 101,
         "release-groups" => [
           group("rg-bends", "The Bends", "1995-03-13"),
-          group("rg-live", "Live at Somewhere", "1995", ["Live"]),
-          %{
-            "id" => "rg-single",
-            "title" => "Creep",
-            "primary-type" => "Single",
-            "secondary-types" => []
-          }
+          group("rg-live", "Live at Somewhere", "1995", ["Live", "Compilation"]),
+          %{group("rg-drill", "Drill", "1992-05") | "primary-type" => "EP"},
+          %{group("rg-creep", "Creep", "1992") | "primary-type" => "Single"}
         ]
       })
 
       stub_get(groups_url(1), %{
         "release-group-count" => 101,
-        "release-groups" => [group("rg-kid", "Kid A", "2000")]
-      })
-
-      stub_get(releases_url("rg-bends"), %{
-        "releases" => [
-          release("2008", [["Planet Telex (remaster)"]]),
-          # The same date as the earliest, but a longer edition
-          release("1995-03-13", [["Planet Telex", "The Bends"], ["Bonus"]]),
-          release("1995-03-13", [["Planet Telex", "The Bends"]]),
-          release(nil, [["Undated"]])
-        ]
-      })
-
-      stub_get(releases_url("rg-kid"), %{
-        "releases" => [release("2000-10-02", [["Everything in Its Right Place"], ["Disc Two"]])]
+        "release-groups" => [group("rg-kid", "Kid A", "")]
       })
 
       assert {:ok, artist} = MusicBrainz.get_artist(provider, @artist_id)
@@ -113,40 +111,38 @@ defmodule Episodical.External.Provider.MusicBrainzTest do
                "base_location" => "United Kingdom"
              } = artist
 
-      assert [bends, kid_a] = artist["albums"]
-
-      assert %{"id" => "rg-bends", "title" => "The Bends", "released_at" => ~D[1995-03-13]} =
-               bends
-
-      assert [
-               %{"title" => "Planet Telex", "track_index" => 1, "length_seconds" => 200},
-               %{"title" => "The Bends", "track_index" => 2}
-             ] = bends["songs"]
-
-      # A partial date is the start of its year, and discs are numbered on
-      assert kid_a["released_at"] == ~D[2000-01-01]
-
-      assert Enum.map(kid_a["songs"], &{&1["title"], &1["track_index"]}) ==
-               [{"Everything in Its Right Place", 1}, {"Disc Two", 2}]
-    end
-
-    test "keeps an album without songs when its tracks can't be loaded", %{provider: provider} do
-      stub_get("#{@api}/artist/#{@artist_id}?fmt=json", %{
-        "id" => @artist_id,
-        "name" => "Radiohead"
-      })
-
-      stub_get(groups_url(0), %{
-        "release-group-count" => 1,
-        "release-groups" => [group("rg-bends", "The Bends", "")]
-      })
-
-      stub_response(releases_url("rg-bends"), {:ok, %{status_code: 503, body: ""}})
-
-      assert {:ok, %{"formed_year" => nil, "albums" => [album]}} =
-               MusicBrainz.get_artist(provider, @artist_id)
-
-      assert %{"title" => "The Bends", "released_at" => nil, "songs" => []} = album
+      # Songs load separately, and singles aren't albums; a partial date is
+      # the start of its month or year
+      assert artist["albums"] == [
+               %{
+                 "id" => "rg-bends",
+                 "title" => "The Bends",
+                 "released_at" => ~D[1995-03-13],
+                 "album_type" => "Album",
+                 "default_included" => true
+               },
+               %{
+                 "id" => "rg-live",
+                 "title" => "Live at Somewhere",
+                 "released_at" => ~D[1995-01-01],
+                 "album_type" => "Album · Live · Compilation",
+                 "default_included" => false
+               },
+               %{
+                 "id" => "rg-drill",
+                 "title" => "Drill",
+                 "released_at" => ~D[1992-05-01],
+                 "album_type" => "EP",
+                 "default_included" => true
+               },
+               %{
+                 "id" => "rg-kid",
+                 "title" => "Kid A",
+                 "released_at" => nil,
+                 "album_type" => "Album",
+                 "default_included" => true
+               }
+             ]
     end
 
     test "returns an error when the artist can't be read", %{provider: provider} do
@@ -156,11 +152,53 @@ defmodule Episodical.External.Provider.MusicBrainzTest do
     end
   end
 
+  describe "get_album_songs/2" do
+    test "takes the songs of the earliest official release, numbered across discs",
+         %{provider: provider} do
+      stub_get(releases_url("rg-bends"), %{
+        "releases" => [
+          release("2008", [["Planet Telex (remaster)"]]),
+          # The same date as the earliest, but a longer edition
+          release("1995-03-13", [["Planet Telex", "The Bends"], ["Bonus"]]),
+          release("1995-03-13", [["Planet Telex"], ["The Bends"]]),
+          release(nil, [["Undated"]])
+        ]
+      })
+
+      assert {:ok,
+              [
+                %{
+                  "id" => "rec-Planet Telex",
+                  "title" => "Planet Telex",
+                  "track_index" => 1,
+                  "length_seconds" => 200
+                },
+                %{"title" => "The Bends", "track_index" => 2}
+              ]} = MusicBrainz.get_album_songs(provider, "rg-bends")
+    end
+
+    test "returns :error when the songs can't be loaded", %{provider: provider} do
+      stub_response(releases_url("rg-none"), {:ok, %{status_code: 503, body: ""}})
+      assert :error = MusicBrainz.get_album_songs(provider, "rg-none")
+
+      stub_get(releases_url("rg-empty"), %{"releases" => []})
+      stub_get(any_releases_url("rg-empty"), %{"releases" => []})
+      assert :error = MusicBrainz.get_album_songs(provider, "rg-empty")
+    end
+
+    test "falls back to other releases when there's no official one", %{provider: provider} do
+      stub_get(releases_url("rg-promo"), %{"releases" => []})
+      stub_get(any_releases_url("rg-promo"), %{"releases" => [release("1995", [["Shame"]])]})
+
+      assert {:ok, [%{"title" => "Shame"}]} = MusicBrainz.get_album_songs(provider, "rg-promo")
+    end
+  end
+
   defp groups_url(page) do
     query =
       URI.encode_query([
         {"artist", @artist_id},
-        {"type", "album"},
+        {"type", "album|ep"},
         {"fmt", "json"},
         {"limit", 100},
         {"offset", page * 100}
@@ -174,6 +212,18 @@ defmodule Episodical.External.Provider.MusicBrainzTest do
       URI.encode_query([
         {"release-group", group_id},
         {"status", "official"},
+        {"inc", "recordings"},
+        {"fmt", "json"},
+        {"limit", 25}
+      ])
+
+    "#{@api}/release?#{query}"
+  end
+
+  defp any_releases_url(group_id) do
+    query =
+      URI.encode_query([
+        {"release-group", group_id},
         {"inc", "recordings"},
         {"fmt", "json"},
         {"limit", 25}
