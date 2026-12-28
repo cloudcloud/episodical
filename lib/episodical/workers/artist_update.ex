@@ -5,20 +5,22 @@ defmodule Episodical.Workers.ArtistUpdate do
 
   alias Episodical.Audit
   alias Episodical.External.Provider.MusicBrainz
+  alias Episodical.Local
   alias Episodical.Model
   alias Episodical.Model.Artist
   alias Episodical.Repo
 
   @doc """
   The ArtistUpdate worker refreshes an Artist: it loads the Artist's albums
-  and their songs from its provider and stores them, recording the outcome in
-  the audit log.
+  and their songs from its provider and stores them, then scans the Artist's
+  Path (when it has one) for files to match against those songs. Both
+  outcomes are recorded in the audit log.
 
-  Returns the updated Artist.
+  Returns the updated Artist and the number of files matched to songs.
   """
-  @spec perform(map) :: {:ok, Artist.t()}
+  @spec perform(map) :: {:ok, Artist.t(), non_neg_integer()}
   def perform(%{"id" => id}) do
-    artist = id |> Model.get_artist!() |> Repo.preload(:provider)
+    artist = id |> Model.get_artist!() |> Repo.preload([:provider, :path])
 
     result =
       with {:ok, data} <- query_provider(artist.provider, artist) do
@@ -27,11 +29,35 @@ defmodule Episodical.Workers.ArtistUpdate do
 
     case result do
       {:ok, artist} ->
-        record(artist.id, true, "Discography refreshed from #{artist.provider.name}.")
-        {:ok, artist}
+        record(
+          artist.id,
+          "update_artist",
+          true,
+          "Discography refreshed from #{artist.provider.name}."
+        )
+
+        scan_files(artist)
 
       {:error, reason} ->
         raise "Unable to update artist #{artist.id}: #{inspect(reason)}"
+    end
+  end
+
+  # Without a Path there is nothing to scan. A failed scan doesn't fail the
+  # job, since the discography has already been stored; it's recorded instead.
+  defp scan_files(%Artist{path: nil} = artist), do: {:ok, artist, 0}
+
+  defp scan_files(artist) do
+    case artist |> Repo.preload([albums: :songs], force: true) |> Local.discover_artist_files() do
+      {:ok, count} ->
+        files = if count == 1, do: "1 file", else: "#{count} files"
+        record(artist.id, "scan_files", true, "#{files} matched to songs in #{artist.path.name}.")
+        {:ok, artist, count}
+
+      {:error, reason} ->
+        Logger.warning("File discovery failed for artist #{artist.id}: #{reason}")
+        record(artist.id, "scan_files", false, reason)
+        {:ok, artist, 0}
     end
   end
 
@@ -48,13 +74,13 @@ defmodule Episodical.Workers.ArtistUpdate do
     Logger.error("Artist update job failed (#{inspect(arguments)}): #{inspect(error)}")
 
     with %{"id" => artist_id} <- arguments do
-      record(artist_id, false, inspect(error))
+      record(artist_id, "update_artist", false, inspect(error))
     end
   end
 
-  defp record(artist_id, success?, debug) do
+  defp record(artist_id, action, success?, debug) do
     Audit.create_log(%{
-      action_taken: "update_artist",
+      action_taken: action,
       entity_id: artist_id,
       entity_type: "artist",
       was_success: success?,
@@ -62,6 +88,6 @@ defmodule Episodical.Workers.ArtistUpdate do
     })
   rescue
     record_error ->
-      Logger.error("Could not record update_artist audit log: #{inspect(record_error)}")
+      Logger.error("Could not record #{action} audit log: #{inspect(record_error)}")
   end
 end

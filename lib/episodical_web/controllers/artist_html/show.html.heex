@@ -48,6 +48,9 @@
       {album.title}
       <span class="ml-2 font-normal text-zinc-400">
         {if album.released_at, do: album.released_at.year, else: "Unknown year"} · {album.song_count} songs
+        <span :if={@artist.path}>
+          · {Enum.count(album.songs, &(&1.files != []))} with files
+        </span>
       </span>
     </summary>
     <ol class="mt-2 ml-6 list-decimal text-indigo-300">
@@ -55,6 +58,16 @@
         {song.title}
         <span :if={song.length_seconds} class="ml-2 text-zinc-500">
           {song_length(song.length_seconds)}
+        </span>
+        <span
+          :if={song.files != []}
+          class="ml-1 inline-flex align-middle"
+          title={Enum.map_join(song.files, "\n", &Path.basename(&1.name))}
+        >
+          <Heroicons.icon name="musical-note" class="h-4 w-4 text-emerald-600" />
+          <span class="sr-only">
+            File: {Enum.map_join(song.files, ", ", &Path.basename(&1.name))}
+          </span>
         </span>
       </li>
     </ol>

@@ -103,7 +103,13 @@ defmodule EpisodicalWeb.ArtistController do
     albums =
       from(a in Album,
         order_by: [asc_nulls_last: a.released_at, asc: a.title],
-        preload: [songs: ^from(s in Song, order_by: s.track_index)]
+        preload: [
+          songs:
+            ^from(s in Song,
+              order_by: s.track_index,
+              preload: [files: ^from(f in Local.File, order_by: f.name)]
+            )
+        ]
       )
 
     artist = Model.get_artist!(id) |> Repo.preload([:path, :provider, albums: albums])
@@ -156,7 +162,7 @@ defmodule EpisodicalWeb.ArtistController do
     conn
     |> put_flash(
       :info,
-      "Refresh started. Albums will update shortly; results appear on the Audit page."
+      "Refresh started. Albums and files will update shortly; results appear on the Audit page."
     )
     |> redirect(to: ~p"/artists/#{id}")
   end

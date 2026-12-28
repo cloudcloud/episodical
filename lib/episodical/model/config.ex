@@ -32,7 +32,8 @@ defmodule Episodical.Model.Config do
   end
 
   defp validate_video_extensions(changeset) do
-    with "episodic_video_extensions" <- get_field(changeset, :name),
+    with name when name in ["episodic_video_extensions", "artist_audio_extensions"] <-
+           get_field(changeset, :name),
          value when is_binary(value) <- get_change(changeset, :value) do
       case video_extensions_problem(value) do
         nil -> changeset
@@ -44,8 +45,8 @@ defmodule Episodical.Model.Config do
   end
 
   @doc """
-  Parses an `episodic_video_extensions` value into the extensions a scan
-  treats as episodes, lowercased with a leading dot, such as `[".mkv", ".mp4"]`.
+  Parses an `episodic_video_extensions` (or `artist_audio_extensions`) value
+  into the extensions a scan treats as episodes (or songs), lowercased with a leading dot, such as `[".mkv", ".mp4"]`.
   Extensions are separated by commas or spaces, and their leading dots are
   optional.
   """

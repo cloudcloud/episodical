@@ -288,6 +288,180 @@ defmodule Episodical.Local do
   end
 
   @doc """
+  Takes an Artist with an associated Path, preloaded with its albums and their
+  songs, and links the audio files on disk to the songs they hold.
+
+  The Artist's folder is the folder directly under the Path named like the
+  Artist (or the Path itself, when it's named like the Artist), compared
+  ignoring case, punctuation and a leading "The". Every file in it, at any
+  depth, with an extension listed in `artist_audio_extensions` is matched:
+
+    * to the album whose title appears in the folders between the Artist's
+      folder and the file, such as `Low/1999 - Secret Name/`, and
+    * to the song on that album whose title appears in the file's name, such
+      as `03 - Two-Step.flac`, or failing that whose track number the name
+      starts with.
+
+  The longest matching title wins, so a song "Fly" doesn't take "Fly Away".
+
+  Returns `{:ok, count}` where count is the number of files matched to songs,
+  or `{:error, reason}` when the scan can't proceed: no usable Path, no
+  folder for the Artist, or an unusable extension list.
+  """
+  @spec discover_artist_files(Model.Artist.t()) ::
+          {:ok, non_neg_integer()} | {:error, String.t()}
+  def discover_artist_files(%Model.Artist{} = artist) do
+    with %Local.Path{name: base_dir} = path when is_binary(base_dir) <-
+           artist.path || {:error, "Artist is not associated with a path."},
+         true <- File.dir?(base_dir) || {:error, "Path is not a valid location."},
+         {:ok, artist_dir} <- find_artist_dir(base_dir, artist.name),
+         {:ok, extensions} <- build_audio_extensions() do
+      Logger.info("Scanning #{artist_dir} for songs by \"#{artist.name}\"")
+
+      results =
+        artist_dir
+        |> list_files_within(extensions)
+        |> Enum.flat_map(fn file ->
+          case match_song(artist.albums, Path.relative_to(file, artist_dir)) do
+            nil -> []
+            song -> [{file, save_song_file(artist, path, song, file)}]
+          end
+        end)
+
+      case Enum.reject(results, &match?({_, :ok}, &1)) do
+        [] ->
+          {:ok, length(results)}
+
+        [{file, {:error, reason}} | _] = failures ->
+          Logger.error("Could not save #{length(failures)} matched file(s): #{inspect(failures)}")
+
+          {:error,
+           "#{length(results) - length(failures)} matched file(s) saved, but " <>
+             "#{length(failures)} couldn't be saved. First failure, #{file}: #{reason}"}
+      end
+    end
+  end
+
+  defp find_artist_dir(base_dir, name) do
+    wanted = normalize_name(name)
+
+    cond do
+      normalize_name(Path.basename(base_dir)) == wanted ->
+        {:ok, base_dir}
+
+      dir = base_dir |> File.ls!() |> Enum.sort() |> Enum.find(&(normalize_name(&1) == wanted)) ->
+        if File.dir?(Path.join(base_dir, dir)),
+          do: {:ok, Path.join(base_dir, dir)},
+          else: {:error, "No folder for \"#{name}\" in #{base_dir}."}
+
+      true ->
+        {:error, "No folder for \"#{name}\" in #{base_dir}."}
+    end
+  end
+
+  defp list_files_within(dir, extensions) do
+    case File.ls(dir) do
+      {:ok, names} ->
+        names
+        |> Enum.sort()
+        |> Enum.flat_map(fn name ->
+          full = Path.join(dir, name)
+
+          cond do
+            File.dir?(full) -> list_files_within(full, extensions)
+            String.downcase(Path.extname(name)) in extensions -> [full]
+            true -> []
+          end
+        end)
+
+      {:error, _} ->
+        []
+    end
+  end
+
+  # `relative` is the file's path within the Artist's folder.
+  defp match_song(albums, relative) do
+    folders = " #{relative |> Path.dirname() |> normalize_name()} "
+    file_name = relative |> Path.basename() |> Path.rootname()
+
+    with %{} = album <- longest_match(albums, & &1.title, folders) do
+      longest_match(album.songs, & &1.title, " #{normalize_name(file_name)} ") ||
+        song_by_track_number(album.songs, file_name)
+    end
+  end
+
+  defp longest_match(records, title_of, haystack) do
+    records
+    |> Enum.map(&{&1, normalize_name(title_of.(&1))})
+    |> Enum.filter(fn {_record, title} ->
+      title != "" and String.contains?(haystack, " #{title} ")
+    end)
+    |> Enum.max_by(fn {_record, title} -> String.length(title) end, fn -> {nil, nil} end)
+    |> elem(0)
+  end
+
+  # A name such as "03 - Title" or "03. Title"; a disc and track such as
+  # "2-03 Title" doesn't count, since songs are numbered across discs.
+  defp song_by_track_number(songs, file_name) do
+    case Regex.run(~r/^(\d{1,3})(?![\d-])/, file_name) do
+      [_, number] -> Enum.find(songs, &(&1.track_index == String.to_integer(number)))
+      nil -> nil
+    end
+  end
+
+  # Lowercase words without accents or punctuation, and without a leading
+  # "The", so "The Beatles", "Beatles" and "beatles" compare equal.
+  defp normalize_name(name) do
+    name
+    |> String.normalize(:nfd)
+    |> String.replace(~r/\p{Mn}/u, "")
+    |> String.downcase()
+    |> String.replace("&", " and ")
+    |> String.replace(~r/[^\p{L}\p{N}]+/u, " ")
+    |> String.trim()
+    |> String.replace_prefix("the ", "")
+  end
+
+  defp save_song_file(artist, path, song, file) do
+    result =
+      %Local.File{}
+      |> Local.File.changeset(%{
+        "name" => file,
+        "artist" => artist,
+        "song" => song,
+        "path" => path,
+        "last_checked_at" => DateTime.utc_now()
+      })
+      |> Repo.insert(
+        on_conflict: {:replace_all_except, [:id, :inserted_at]},
+        conflict_target: [:name, :song_id]
+      )
+
+    case result do
+      {:ok, _file} ->
+        :ok
+
+      {:error, changeset} ->
+        {:error, inspect(Ecto.Changeset.traverse_errors(changeset, &elem(&1, 0)))}
+    end
+  rescue
+    error -> {:error, Exception.message(error)}
+  end
+
+  defp build_audio_extensions do
+    case Model.get_config_by_name("artist_audio_extensions") do
+      %Model.Config{value: value} ->
+        case Model.Config.video_extensions_problem(value) do
+          nil -> {:ok, Model.Config.video_extensions(value)}
+          problem -> {:error, "Invalid artist_audio_extensions configuration: it #{problem}"}
+        end
+
+      nil ->
+        {:error, "No artist_audio_extensions configuration."}
+    end
+  end
+
+  @doc """
   Lists the folders directly under a Path that look like Episodics not loaded
   yet, each with the title an Episodic for it would need.
 

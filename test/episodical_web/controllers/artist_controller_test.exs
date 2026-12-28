@@ -201,6 +201,24 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       assert response =~ ~s(href="/artists/#{artist.id}/refresh")
     end
 
+    @tag :tmp_dir
+    test "shows which songs have files", %{conn: conn, provider: provider, tmp_dir: tmp_dir} do
+      album_dir = Path.join([tmp_dir, "Some Name", "First Album"])
+      File.mkdir_p!(album_dir)
+      File.write!(Path.join(album_dir, "01 - Opener.flac"), "")
+      path = path_fixture(%{name: tmp_dir})
+
+      artist = artist_fixture(%{path_id: path.id})
+      Episodical.JobHelpers.stub_artist("mb-files")
+      {:ok, artist} = Episodical.Model.associate_artist_provider(artist, provider, "mb-files")
+      assert Episodical.JobHelpers.wait_for_artist_update(artist.id)
+
+      response = conn |> get(~p"/artists/#{artist}") |> html_response(200)
+
+      assert response =~ ~r/2 songs\s*<span>\s*· 1 with files/
+      assert response =~ "File: 01 - Opener.flac"
+    end
+
     test "refresh reloads the albums", %{conn: conn, provider: provider} do
       artist = artist_fixture()
       Episodical.JobHelpers.stub_artist("mb-refresh")
