@@ -12,6 +12,25 @@ defmodule Episodical.Local do
   alias Episodical.Model
 
   @doc """
+  Returns a map of path id to name for the given ids. Ids that are not valid
+  UUIDs, or that don't match an existing path, are left out.
+  """
+  @spec path_names([binary]) :: %{binary => String.t()}
+  def path_names(ids) do
+    case Enum.filter(ids, &match?({:ok, _}, Ecto.UUID.cast(&1))) do
+      [] ->
+        %{}
+
+      valid_ids ->
+        Local.Path
+        |> where([p], p.id in ^valid_ids)
+        |> select([p], {p.id, p.name})
+        |> Repo.all()
+        |> Map.new()
+    end
+  end
+
+  @doc """
   Returns the list of paths.
   """
   @spec list_paths() :: [Local.Path.t()]

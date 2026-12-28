@@ -43,6 +43,20 @@ defmodule EpisodicalWeb.AuditControllerTest do
       refute response =~ ~s(href="/episodics/#{artist.id}")
     end
 
+    test "links logs to the path they refer to", %{conn: conn} do
+      path = Episodical.LocalFixtures.path_fixture(%{name: "/media/linked"})
+      log_fixture(%{entity_type: "path", entity_id: path.id, action_taken: "check_path"})
+      log_fixture(%{entity_type: "path", entity_id: Ecto.UUID.generate()})
+
+      response = conn |> get(~p"/audit") |> html_response(200)
+
+      assert response =~ "check_path"
+      assert response =~ ~s(href="/paths/#{path.id}")
+      assert response =~ "/media/linked"
+      # Only the existing Path is linked
+      assert length(Regex.scan(~r/href="\/paths\/[0-9a-f-]{36}"/, response)) == 1
+    end
+
     test "shows the raw entity when it can't be linked", %{conn: conn} do
       missing_id = Ecto.UUID.generate()
       artist = artist_fixture()
