@@ -1,8 +1,8 @@
 defmodule EpisodicalWeb.EpisodesLive do
   @moduledoc """
   The seasons and episodes on an Episodic's page, embedded in that page with
-  live_render. Marking an episode watched or unwatched updates it in place,
-  without reloading the page.
+  live_render. Marking an episode, or a whole season, watched or unwatched
+  updates it in place, without reloading the page.
   """
   use EpisodicalWeb, :live_view
 
@@ -30,6 +30,17 @@ defmodule EpisodicalWeb.EpisodesLive do
       {:noreply, socket}
     end
   end
+
+  # Marks the whole season watched, or unwatched once it all is.
+  def handle_event("toggle_season_watched", %{"season" => season}, socket) do
+    season = String.to_integer(season)
+    episodes = socket.assigns.seasons |> List.keyfind(season, 0, {season, []}) |> elem(1)
+
+    Model.set_season_watched(socket.assigns.episodic_id, season, not all_watched?(episodes))
+    {:noreply, assign_seasons(socket)}
+  end
+
+  defp all_watched?(episodes), do: Enum.all?(episodes, & &1.is_watched)
 
   defp assign_seasons(socket) do
     episodic =

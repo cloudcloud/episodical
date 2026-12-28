@@ -545,6 +545,56 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       refute Repo.reload!(episode).is_watched
     end
 
+    test "marks a whole season watched, then unwatched", %{conn: conn, episodic: episodic} do
+      earlier = ~U[2026-01-02 03:04:05.000000Z]
+
+      insert = fn attrs ->
+        Repo.insert!(
+          struct(
+            %Episodical.Model.Episodic.Episode{
+              episodic_id: episodic.id,
+              title: "Ep",
+              is_watched: false
+            },
+            attrs
+          )
+        )
+      end
+
+      seen = insert.(%{season: 1, index: 1, is_watched: true, watched_at: earlier})
+      unseen = insert.(%{season: 1, index: 2})
+      next_season = insert.(%{season: 2, index: 1})
+      # The same season of another Episodic isn't touched
+      other =
+        episode_fixture(%{
+          episodic_id: episodic_fixture(%{title: "Other"}).id,
+          season: 1,
+          is_watched: false
+        })
+
+      {:ok, view, html} =
+        live_isolated(conn, EpisodicalWeb.EpisodesLive, session: session(episodic))
+
+      assert html =~ "Mark season watched"
+
+      button = "button[phx-click='toggle_season_watched'][phx-value-season='1']"
+      html = view |> element(button) |> render_click()
+
+      assert Repo.reload!(unseen).is_watched
+      # Already watched, so its watched date stays
+      assert Repo.reload!(seen).watched_at == earlier
+      refute Repo.reload!(next_season).is_watched
+      refute Repo.reload!(other).is_watched
+      assert html =~ "Mark season unwatched"
+      assert view |> element("button[phx-value-season='2']") |> render() =~ "Mark season watched"
+
+      view |> element(button) |> render_click()
+
+      for episode <- [seen, unseen] do
+        assert %{is_watched: false, watched_at: nil} = Repo.reload!(episode)
+      end
+    end
+
     defp session(episodic), do: %{"episodic_id" => episodic.id}
   end
 

@@ -5,6 +5,27 @@
     <% else %>
       Season {season}
     <% end %>
+    <:actions>
+      <button
+        :if={episodes != []}
+        type="button"
+        phx-click="toggle_season_watched"
+        phx-value-season={season}
+        class={[
+          "mr-2 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold",
+          if(all_watched?(episodes),
+            do: "border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700",
+            else: "border-emerald-600 bg-emerald-700 text-white hover:bg-emerald-600"
+          )
+        ]}
+      >
+        <Heroicons.icon
+          name={if all_watched?(episodes), do: "eye-slash", else: "eye"}
+          class="h-4 w-4"
+        />
+        {if all_watched?(episodes), do: "Mark season unwatched", else: "Mark season watched"}
+      </button>
+    </:actions>
   </.header>
 
   <.table
