@@ -402,6 +402,85 @@ defmodule Episodical.ModelTest do
       assert Model.list_artists() == [artist]
     end
 
+    test "list_artists_sorted/1 sorts by name by default" do
+      artist_fixture(%{name: "Bravo"})
+      artist_fixture(%{name: "Alpha"})
+
+      {artists, flop} = Model.list_artists_sorted(%{})
+
+      assert Enum.map(artists, & &1.name) == ["Alpha", "Bravo"]
+      assert List.first(flop.order_by) == :name
+    end
+
+    test "list_artists_sorted/1 counts songs with files on included albums" do
+      artist = artist_fixture(%{name: "Counted"})
+      album = album_fixture(%{artist_id: artist.id})
+      excluded = album_fixture(%{artist_id: artist.id, is_included: false})
+
+      [first, _second, _third] =
+        for index <- 1..3,
+            do: song_fixture(%{track_index: index, artist_album_id: album.id})
+
+      extra = song_fixture(%{track_index: 1, artist_album_id: excluded.id})
+
+      # Two files on one song still count as one song with files
+      for {name, song} <- [{"a.flac", first}, {"a.mp3", first}, {"b.flac", extra}] do
+        {:ok, _file} =
+          Episodical.Local.create_file(%{"name" => name, "artist" => artist, "song" => song})
+      end
+
+      {[counted], _flop} = Model.list_artists_sorted(%{})
+
+      assert {counted.file_count, counted.song_count, counted.file_progress} == {1, 3, -2}
+    end
+
+    test "list_artists_sorted/1 sorts Files by what's missing, then what's collected" do
+      # {name, songs, songs with a file}
+      for {name, songs, collected} <- [
+            {"Complete Three", 3, 3},
+            {"Complete Two", 2, 2},
+            {"Missing Three", 3, 0},
+            {"Missing One", 2, 1},
+            {"No Songs", 0, 0}
+          ] do
+        artist = artist_fixture(%{name: name})
+        album = album_fixture(%{artist_id: artist.id})
+
+        for index <- 1..songs//1 do
+          song = song_fixture(%{track_index: index, artist_album_id: album.id})
+
+          if index <= collected do
+            {:ok, _file} =
+              Episodical.Local.create_file(%{
+                "name" => "#{name} #{index}.flac",
+                "artist" => artist,
+                "song" => song
+              })
+          end
+        end
+      end
+
+      sorted = fn direction ->
+        {artists, _flop} =
+          Model.list_artists_sorted(%{
+            "order_by" => ["file_progress"],
+            "order_directions" => [direction]
+          })
+
+        Enum.map(artists, & &1.name)
+      end
+
+      assert sorted.("asc") == [
+               "Missing Three",
+               "Missing One",
+               "No Songs",
+               "Complete Two",
+               "Complete Three"
+             ]
+
+      assert sorted.("desc") == Enum.reverse(sorted.("asc"))
+    end
+
     test "get_artist!/1 returns the artist with given id" do
       artist = artist_fixture()
       assert Model.get_artist!(artist.id) == artist
@@ -928,6 +1007,7 @@ defmodule Episodical.ModelTest do
       assert {:ok, %Config{value: "jpn"}} = Model.update_config(config, %{value: "jpn"})
 
       assert {:error, changeset} = Model.update_config(config, %{value: "../jpn"})
+
       assert %{value: ["must be a TheTVDB language code, such as eng or jpn"]} = errors_on(changeset)
     end
 
