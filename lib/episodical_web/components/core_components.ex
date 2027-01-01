@@ -777,7 +777,7 @@ defmodule EpisodicalWeb.CoreComponents do
 
     ~H"""
     <span
-      class="relative inline-block min-w-20 align-middle overflow-hidden rounded border border-gray-700 px-2 text-center tabular-nums"
+      class="relative inline-block w-36 align-middle whitespace-nowrap overflow-hidden rounded border border-gray-700 px-2 text-center tabular-nums"
       title={"#{@percent}%"}
     >
       <span class="absolute inset-y-0 left-0 bg-emerald-700/25" style={"width: #{@percent}%"}></span>
