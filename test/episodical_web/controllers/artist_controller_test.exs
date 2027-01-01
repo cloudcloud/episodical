@@ -137,7 +137,10 @@ defmodule EpisodicalWeb.ArtistControllerTest do
 
       conn = get(conn, ~p"/artists/#{id}")
       response = html_response(conn, 200)
-      assert response =~ "Artist #{id}"
+      assert response =~ "Artist <b>some name</b>"
+      assert response =~ "Formed: 42"
+      assert response =~ "Provider: Not configured!"
+      assert response =~ "Path: Not configured!"
       assert response =~ "No albums loaded yet"
       refute response =~ "/refresh"
     end

@@ -1,6 +1,30 @@
 <.header>
-  Artist {@artist.id}
-  <:subtitle>This is a artist record from your database.</:subtitle>
+  Artist <b>{@artist.name}</b>
+
+  <:subtitle>
+    <.pill_box text={"Formed: #{@artist.formed_year}"} />
+    <.pill_box text={"Based in: #{@artist.base_location}"} />
+    <.pill_box text={"Auto Check: #{if @artist.should_auto_check, do: "On", else: "Off"}"} />
+    <.pill_box :if={@artist.last_checked_at} text={"Last Checked: #{@artist.last_checked_at}"} />
+    <%= if @artist.provider != nil do %>
+      <.link href={~p"/providers/#{@artist.provider}"}>
+        <.pill_box
+          text={"Provider: #{@artist.provider.name} - #{@artist.external_id}"}
+          colour="green"
+        />
+      </.link>
+    <% else %>
+      <.pill_box text="Provider: Not configured!" />
+    <% end %>
+    <%= if @artist.path != nil do %>
+      <.link href={~p"/paths/#{@artist.path}"}>
+        <.pill_box text={"Path: #{@artist.path.name}"} colour="green" />
+      </.link>
+    <% else %>
+      <.pill_box text="Path: Not configured!" />
+    <% end %>
+  </:subtitle>
+
   <:actions>
     <.link href={~p"/artists/#{@artist}/edit"}>
       <.button>Edit artist</.button>
@@ -10,30 +34,6 @@
     </.link>
   </:actions>
 </.header>
-
-<.list>
-  <:item title="Name">{@artist.name}</:item>
-  <:item title="Formed year">{@artist.formed_year}</:item>
-  <:item title="Base location">{@artist.base_location}</:item>
-  <:item title="Provider">
-    <.link :if={@artist.provider} href={~p"/providers/#{@artist.provider}"}>
-      {@artist.provider.name} - {@artist.external_id}
-    </.link>
-    <span :if={!@artist.provider}>Not configured</span>
-  </:item>
-  <:item title="Path">
-    <.link :if={@artist.path} href={~p"/paths/#{@artist.path}"}>{@artist.path.name}</.link>
-    <span :if={!@artist.path}>Not configured</span>
-  </:item>
-  <:item title="Last checked at">{@artist.last_checked_at}</:item>
-  <:item title="Should auto check">
-    <.boolean_icon
-      value={@artist.should_auto_check}
-      true_label="Auto-check on"
-      false_label="Auto-check off"
-    />
-  </:item>
-</.list>
 
 <section id="albums" class="mt-12">
   <.header class="text-base">
