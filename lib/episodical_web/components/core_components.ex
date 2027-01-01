@@ -765,6 +765,27 @@ defmodule EpisodicalWeb.CoreComponents do
     """
   end
 
+  @doc """
+  Renders its content over a bar filled to `percent` (0 to 100), like a
+  battery level.
+  """
+  attr :percent, :float, required: true
+  slot :inner_block, required: true
+
+  def progress_bar(assigns) do
+    assigns = assign(assigns, :percent, assigns.percent |> max(0) |> min(100) |> round())
+
+    ~H"""
+    <span
+      class="relative inline-block min-w-20 align-middle overflow-hidden rounded border border-gray-700 px-2 text-center tabular-nums"
+      title={"#{@percent}%"}
+    >
+      <span class="absolute inset-y-0 left-0 bg-emerald-600/40" style={"width: #{@percent}%"}></span>
+      <span class="relative">{render_slot(@inner_block)}</span>
+    </span>
+    """
+  end
+
   def just_date(datetime) do
     if datetime != nil do
       DateTime.to_date(datetime)

@@ -45,6 +45,27 @@ defmodule EpisodicalWeb.EpisodicControllerTest do
       assert response =~ ~r/<a[^>]*href="\/episodics\/new"[^>]*aria-keyshortcuts="n"/
     end
 
+    test "fills the Files bar to the share of episodes with a file", %{conn: conn} do
+      episodic = episodic_fixture(%{title: "Partly Collected"})
+
+      [first | _] =
+        for index <- 1..3,
+            do: episode_fixture(%{season: 1, index: index, episodic_id: episodic.id})
+
+      {:ok, _file} =
+        Episodical.Local.create_file(%{
+          "name" => "Partly.Collected.S01E01.mkv",
+          "episodic" => episodic,
+          "episode" => first
+        })
+
+      response = conn |> get(~p"/episodics") |> html_response(200)
+
+      assert response =~ ~s(title="33%")
+      assert response =~ ~s(style="width: 33%")
+      assert response =~ ~r/1 \/ 3\s*<\/span>/
+    end
+
     test "sorts by the requested columns", %{conn: conn} do
       episodic_fixture(%{title: "Older", release_year: 1990})
       episodic_fixture(%{title: "Newer", release_year: 2020})
