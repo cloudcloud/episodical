@@ -35,6 +35,56 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       # Pressing n opens the New Artist page
       assert response =~ ~r/<a[^>]*href="\/artists\/new"[^>]*aria-keyshortcuts="n"/
     end
+
+    test "shows matched files out of songs, and sorts by them", %{conn: conn} do
+      none = artist_fixture(%{name: "Nothing Matched"})
+      some = artist_fixture(%{name: "Some Matched"})
+
+      for {artist, matched} <- [{none, 0}, {some, 1}] do
+        album = album_fixture(%{artist_id: artist.id})
+
+        for index <- 1..2 do
+          song = song_fixture(%{track_index: index, artist_album_id: album.id})
+
+          if index <= matched do
+            {:ok, _file} =
+              Episodical.Local.create_file(%{
+                "name" => "#{index}.flac",
+                "artist" => artist,
+                "song" => song
+              })
+          end
+        end
+      end
+
+      response =
+        conn
+        |> get(~p"/artists?#{%{order_by: ["file_progress"], order_directions: ["desc"]}}")
+        |> html_response(200)
+
+      assert response =~ ~r/1\s*\/\s*2/
+      assert response =~ ~r/0\s*\/\s*2/
+      assert_in_order(response, ["Some Matched", "Nothing Matched"])
+      assert response =~ ~s(aria-sort="descending")
+    end
+
+    test "remembers the last sort, until it's cleared", %{conn: conn} do
+      artist_fixture(%{name: "Alpha", formed_year: 2020})
+      artist_fixture(%{name: "Zulu", formed_year: 1990})
+
+      conn = get(conn, ~p"/artists?#{%{order_by: ["formed_year"], order_directions: ["asc"]}}")
+      conn = get(conn, ~p"/artists")
+      response = html_response(conn, 200)
+      assert_in_order(response, ["Zulu", "Alpha"])
+      assert response =~ "Clear sort"
+
+      conn = get(conn, ~p"/artists?reset_sort=1")
+      assert redirected_to(conn) == ~p"/artists"
+
+      response = conn |> get(~p"/artists") |> html_response(200)
+      assert_in_order(response, ["Alpha", "Zulu"])
+      refute response =~ "Clear sort"
+    end
   end
 
   describe "new artist" do
@@ -390,5 +440,15 @@ defmodule EpisodicalWeb.ArtistControllerTest do
   defp create_artist(_) do
     artist = artist_fixture()
     %{artist: artist}
+  end
+
+  defp assert_in_order(response, names) do
+    positions =
+      Enum.map(names, fn name ->
+        {position, _} = :binary.match(response, name)
+        position
+      end)
+
+    assert positions == Enum.sort(positions), "expected #{inspect(names)} in that order"
   end
 end

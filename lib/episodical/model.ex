@@ -289,6 +289,67 @@ defmodule Episodical.Model do
   end
 
   @doc """
+  Returns artists sorted by the given Flop params (`order_by` and
+  `order_directions`), with `song_count` and `file_count` populated: the songs
+  on the artist's included albums, and how many of those have a file matched.
+  `file_progress` is the sort value behind the Files column, as in
+  `list_episodics_sorted/1`: below zero (minus the songs without a file) for
+  incomplete artists, otherwise their number of songs with a file.
+
+  Unknown or unsortable fields are ignored, falling back to the default order
+  (by name). Returns the artists and the Flop describing the applied order.
+  """
+  @spec list_artists_sorted(map) :: {[Artist.t()], Flop.t()}
+  def list_artists_sorted(params) do
+    # Counted per artist in a subquery, so joining songs to their files (a song
+    # can have several) doesn't multiply the artist's rows.
+    song_counts =
+      from s in Song,
+        join: a in Album,
+        on: a.id == s.artist_album_id,
+        left_join: f in Local.File,
+        on: f.song_id == s.id,
+        where: a.is_included,
+        group_by: a.artist_id,
+        select: %{
+          artist_id: a.artist_id,
+          count: count(s.id, :distinct),
+          matched: fragment("COUNT(DISTINCT CASE WHEN ? IS NOT NULL THEN ? END)", f.id, s.id)
+        }
+
+    query =
+      Artist
+      |> join(:left, [a], sc in subquery(song_counts), on: sc.artist_id == a.id, as: :song_counts)
+      |> select_merge([song_counts: sc], %{
+        song_count: selected_as(coalesce(sc.count, 0), :song_count),
+        file_count: selected_as(coalesce(sc.matched, 0), :file_count),
+        # Orders the Files column like the Episodics one: in ascending order
+        # incomplete artists come first, most songs missing first, then
+        # complete ones by their number of songs with a file.
+        file_progress:
+          selected_as(
+            type(
+              fragment(
+                "CASE WHEN ? > ? THEN ? - ? ELSE COALESCE(?, 0) END",
+                sc.count,
+                sc.matched,
+                sc.matched,
+                sc.count,
+                sc.matched
+              ),
+              :integer
+            ),
+            :file_progress
+          )
+      })
+
+    {:ok, {artists, meta}} =
+      Flop.validate_and_run(query, params, for: Artist, replace_invalid_params: true)
+
+    {artists, meta.flop}
+  end
+
+  @doc """
   Returns the artists that have the auto-check flag enabled and are linked to
   a provider to check.
   """

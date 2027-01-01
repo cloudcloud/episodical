@@ -10,10 +10,34 @@ defmodule EpisodicalWeb.ArtistController do
   alias Episodical.Model.Artist.Album
   alias Episodical.Model.Artist.Song
   alias Episodical.Repo
+  alias EpisodicalWeb.Sorting
 
-  def index(conn, _params) do
-    artists = Model.list_artists()
-    render(conn, :index, artists: artists)
+  # The last sort chosen on the index is remembered in the session.
+  @sort_session_key "artists_sort"
+
+  def index(conn, %{"reset_sort" => _}) do
+    conn
+    |> delete_session(@sort_session_key)
+    |> redirect(to: ~p"/artists")
+  end
+
+  def index(conn, params) do
+    {sort_params, conn} =
+      if Map.has_key?(params, "order_by") do
+        sort_params = Map.take(params, ["order_by", "order_directions"])
+        {sort_params, put_session(conn, @sort_session_key, sort_params)}
+      else
+        {get_session(conn, @sort_session_key) || %{}, conn}
+      end
+
+    {artists, flop} = Model.list_artists_sorted(sort_params)
+
+    sorting =
+      Sorting.from_flop(flop, Artist.sortable_fields(), fn params ->
+        ~p"/artists?#{params}"
+      end)
+
+    render(conn, :index, artists: artists, sorting: sorting)
   end
 
   def new(conn, params) do

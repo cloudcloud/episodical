@@ -1,5 +1,15 @@
 <.header>
   Listing Artists
+  <:subtitle>
+    Click a column to sort by it. Shift-click to add a column to the sort.
+    <.link
+      :if={@sorting.order != [{"name", :asc}]}
+      href={~p"/artists?reset_sort=1"}
+      class="ml-2 text-indigo-200 hover:text-indigo-500"
+    >
+      Clear sort
+    </.link>
+  </:subtitle>
   <:actions>
     <.link href={~p"/artists/new"} aria-keyshortcuts="n" title="New Artist (n)">
       <.button>New Artist</.button>
@@ -7,12 +17,24 @@
   </:actions>
 </.header>
 
-<.table id="artists" rows={@artists} row_click={&JS.navigate(~p"/artists/#{&1}")}>
-  <:col :let={artist} label="Name">{artist.name}</:col>
-  <:col :let={artist} label="Formed year">{artist.formed_year}</:col>
-  <:col :let={artist} label="Base location">{artist.base_location}</:col>
-  <:col :let={artist} label="Last checked at">{artist.last_checked_at}</:col>
-  <:col :let={artist} label="Should auto check">
+<.table
+  id="artists"
+  rows={@artists}
+  sorting={@sorting}
+  row_click={&JS.navigate(~p"/artists/#{&1}")}
+>
+  <:col :let={artist} label="Name" sort_field="name">{artist.name}</:col>
+  <:col :let={artist} label="Formed year" sort_field="formed_year">{artist.formed_year}</:col>
+  <:col :let={artist} label="Base location" sort_field="base_location">
+    {artist.base_location}
+  </:col>
+  <:col :let={artist} label="Last checked at" sort_field="last_checked_at">
+    {artist.last_checked_at}
+  </:col>
+  <:col :let={artist} label="Files" sort_field="file_progress">
+    {artist.file_count} / {artist.song_count}
+  </:col>
+  <:col :let={artist} label="Should auto check" sort_field="should_auto_check">
     <.boolean_icon
       value={artist.should_auto_check}
       true_label="Auto-check on"
