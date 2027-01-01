@@ -427,16 +427,17 @@ defmodule Episodical.ModelTest do
 
       {[counted], _flop} = Model.list_artists_sorted(%{})
 
-      assert {counted.file_count, counted.song_count, counted.file_progress} == {1, 3, -2}
+      assert {counted.file_count, counted.song_count} == {1, 3}
+      assert_in_delta counted.file_progress, 100 / 3, 0.001
     end
 
-    test "list_artists_sorted/1 sorts Files by what's missing, then what's collected" do
+    test "list_artists_sorted/1 sorts Files by the share of songs collected" do
       # {name, songs, songs with a file}
       for {name, songs, collected} <- [
-            {"Complete Three", 3, 3},
-            {"Complete Two", 2, 2},
-            {"Missing Three", 3, 0},
-            {"Missing One", 2, 1},
+            {"Seven of Ten", 10, 7},
+            {"Three of Three", 3, 3},
+            {"None of Three", 3, 0},
+            {"One of Two", 2, 1},
             {"No Songs", 0, 0}
           ] do
         artist = artist_fixture(%{name: name})
@@ -463,18 +464,21 @@ defmodule Episodical.ModelTest do
             "order_directions" => [direction]
           })
 
-        Enum.map(artists, & &1.name)
+        Enum.map(artists, &{&1.name, &1.file_progress})
       end
 
-      assert sorted.("asc") == [
-               "Missing Three",
-               "Missing One",
-               "No Songs",
-               "Complete Two",
-               "Complete Three"
-             ]
+      # Lowest share collected first: 7/10 is missing more songs than 1/2,
+      # but is further along. With nothing to collect, No Songs is complete.
+      assert [
+               {"None of Three", +0.0},
+               {"One of Two", 50.0},
+               {"Seven of Ten", 70.0},
+               {_, 100.0},
+               {_, 100.0}
+             ] = sorted.("asc")
 
-      assert sorted.("desc") == Enum.reverse(sorted.("asc"))
+      assert [{_, 100.0}, {_, 100.0}, {"Seven of Ten", 70.0}, {"One of Two", 50.0}, _] =
+               sorted.("desc")
     end
 
     test "get_artist!/1 returns the artist with given id" do

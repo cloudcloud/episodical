@@ -64,6 +64,8 @@ defmodule EpisodicalWeb.ArtistControllerTest do
 
       assert response =~ ~r/1\s*\/\s*2/
       assert response =~ ~r/0\s*\/\s*2/
+      assert response =~ ~s(style="width: 50%")
+      assert response =~ ~s(style="width: 0%")
       assert_in_order(response, ["Some Matched", "Nothing Matched"])
       assert response =~ ~s(aria-sort="descending")
     end
