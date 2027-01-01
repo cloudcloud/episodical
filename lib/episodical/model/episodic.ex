@@ -24,7 +24,7 @@ defmodule Episodical.Model.Episodic do
           imdb_id: String.t(),
           episode_count: non_neg_integer() | nil,
           file_count: non_neg_integer() | nil,
-          file_progress: integer() | nil,
+          file_progress: float() | nil,
           watched_count: non_neg_integer() | nil,
           provider: Provider.t(),
           episodes: [Episode.t()],
@@ -79,7 +79,7 @@ defmodule Episodical.Model.Episodic do
     # Populated by Episodical.Model.list_episodics_sorted/1
     field :episode_count, :integer, virtual: true
     field :file_count, :integer, virtual: true
-    field :file_progress, :integer, virtual: true
+    field :file_progress, :float, virtual: true
     field :watched_count, :integer, virtual: true
 
     belongs_to :provider, Episodical.External.Provider
