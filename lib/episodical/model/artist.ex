@@ -17,7 +17,7 @@ defmodule Episodical.Model.Artist do
           external_id: String.t(),
           song_count: non_neg_integer() | nil,
           file_count: non_neg_integer() | nil,
-          file_progress: integer() | nil,
+          file_progress: float() | nil,
           provider: Episodical.External.Provider.t(),
           path: Path.t() | nil,
           albums: [Episodical.Model.Artist.Album.t()],
@@ -65,7 +65,7 @@ defmodule Episodical.Model.Artist do
     # Populated by Episodical.Model.list_artists_sorted/1
     field :song_count, :integer, virtual: true
     field :file_count, :integer, virtual: true
-    field :file_progress, :integer, virtual: true
+    field :file_progress, :float, virtual: true
 
     belongs_to :provider, Episodical.External.Provider
     belongs_to :path, Path

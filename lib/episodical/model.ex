@@ -293,8 +293,9 @@ defmodule Episodical.Model do
   Returns artists sorted by the given Flop params (`order_by` and
   `order_directions`), with `song_count` and `file_count` populated: the songs
   on the artist's included albums, and how many of those have a file matched.
-  `file_progress` is the sort value behind the Files column: below zero (minus the songs without a file) for
-  incomplete artists, otherwise their number of songs with a file.
+  `file_progress` is the sort value behind the Files column, as in
+  `list_episodics_sorted/1`: the percentage (0 to 100) of songs that have a
+  file, with 100 for artists with no songs.
 
   Unknown or unsortable fields are ignored, falling back to the default order
   (by name). Returns the artists and the Flop describing the applied order.
@@ -323,21 +324,20 @@ defmodule Episodical.Model do
       |> select_merge([song_counts: sc], %{
         song_count: selected_as(coalesce(sc.count, 0), :song_count),
         file_count: selected_as(coalesce(sc.matched, 0), :file_count),
-        # Orders the Files column: in ascending order
-        # incomplete artists come first, most songs missing first, then
-        # complete ones by their number of songs with a file.
+        # Orders the Files column like the Episodics one, by the share of
+        # songs with a file, so in ascending order the most proportionally
+        # incomplete come first. Artists with no songs have nothing
+        # outstanding: 100.
         file_progress:
           selected_as(
             type(
               fragment(
-                "CASE WHEN ? > ? THEN ? - ? ELSE COALESCE(?, 0) END",
+                "CASE WHEN COALESCE(?, 0) = 0 THEN 100.0 ELSE ? * 100.0 / ? END",
                 sc.count,
                 sc.matched,
-                sc.matched,
-                sc.count,
-                sc.matched
+                sc.count
               ),
-              :integer
+              :float
             ),
             :file_progress
           )

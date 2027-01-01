@@ -32,7 +32,9 @@
     {artist.last_checked_at}
   </:col>
   <:col :let={artist} label="Files" sort_field="file_progress">
-    {artist.file_count} / {artist.song_count}
+    <.progress_bar percent={artist.file_progress}>
+      {artist.file_count} / {artist.song_count}
+    </.progress_bar>
   </:col>
   <:col :let={artist} label="Should auto check" sort_field="should_auto_check">
     <.boolean_icon
