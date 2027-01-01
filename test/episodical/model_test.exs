@@ -172,17 +172,17 @@ defmodule Episodical.ModelTest do
       # Two aired episodes plus the one unaired episode with a file
       assert episodic.episode_count == 3
       assert episodic.file_count == 1
-      # Only the two aired episodes without a file are missing
-      assert episodic.file_progress == -2
+      # One of the three counted episodes has a file
+      assert_in_delta episodic.file_progress, 100 / 3, 0.001
     end
 
-    test "list_episodics_sorted/1 sorts Files by what's missing, then what's collected" do
+    test "list_episodics_sorted/1 sorts Files by the share of episodes collected" do
       # {title, episodes, episodes with a file}
       for {title, episodes, collected} <- [
-            {"Complete Three", 3, 3},
-            {"Complete Two", 2, 2},
-            {"Missing Three", 3, 0},
-            {"Missing One", 2, 1},
+            {"Seven of Ten", 10, 7},
+            {"Three of Three", 3, 3},
+            {"None of Three", 3, 0},
+            {"One of Two", 2, 1},
             {"No Episodes", 0, 0}
           ] do
         episodic = episodic_fixture(%{title: title})
@@ -208,25 +208,21 @@ defmodule Episodical.ModelTest do
             "order_directions" => [direction]
           })
 
-        Enum.map(episodics, & &1.title)
+        Enum.map(episodics, &{&1.title, &1.file_progress})
       end
 
-      # Incomplete first (most missing first), then complete by links collected
-      assert sorted.("asc") == [
-               "Missing Three",
-               "Missing One",
-               "No Episodes",
-               "Complete Two",
-               "Complete Three"
-             ]
+      # Lowest share collected first: 7/10 is missing more episodes than 1/2,
+      # but is further along. With nothing to collect, No Episodes is complete.
+      assert [
+               {"None of Three", +0.0},
+               {"One of Two", 50.0},
+               {"Seven of Ten", 70.0},
+               {_, 100.0},
+               {_, 100.0}
+             ] = sorted.("asc")
 
-      assert sorted.("desc") == [
-               "Complete Three",
-               "Complete Two",
-               "No Episodes",
-               "Missing One",
-               "Missing Three"
-             ]
+      assert [{_, 100.0}, {_, 100.0}, {"Seven of Ten", 70.0}, {"One of Two", 50.0}, _] =
+               sorted.("desc")
     end
 
     test "list_episodics_sorted/1 counts an episodic with no episodes as zero" do
@@ -1008,7 +1004,8 @@ defmodule Episodical.ModelTest do
 
       assert {:error, changeset} = Model.update_config(config, %{value: "../jpn"})
 
-      assert %{value: ["must be a TheTVDB language code, such as eng or jpn"]} = errors_on(changeset)
+      assert %{value: ["must be a TheTVDB language code, such as eng or jpn"]} =
+               errors_on(changeset)
     end
 
     test "update_config/2 with invalid attrs will return error changeset" do
