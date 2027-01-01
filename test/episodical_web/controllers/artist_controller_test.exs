@@ -262,7 +262,8 @@ defmodule EpisodicalWeb.ArtistControllerTest do
       response = conn |> get(~p"/artists/#{artist}") |> html_response(200)
 
       assert response =~ ~r/2 songs\s*<span>\s*· 1 with files/
-      assert response =~ "File: 01 - Opener.flac"
+      assert response =~ "Filename"
+      assert response =~ Path.join(album_dir, "01 - Opener.flac")
     end
 
     test "lists additional albums to include, and includes one", %{conn: conn, provider: provider} do

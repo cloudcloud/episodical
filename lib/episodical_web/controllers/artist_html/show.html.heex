@@ -65,24 +65,17 @@
         Remove
       </.link>
     </summary>
-    <ol class="mt-2 ml-6 list-decimal text-indigo-300">
-      <li :for={song <- album.songs} value={song.track_index}>
-        {song.title}
-        <span :if={song.length_seconds} class="ml-2 text-zinc-500">
-          {song_length(song.length_seconds)}
-        </span>
-        <span
-          :if={song.files != []}
-          class="ml-1 inline-flex align-middle"
-          title={Enum.map_join(song.files, "\n", &Path.basename(&1.name))}
-        >
-          <Heroicons.icon name="musical-note" class="h-4 w-4 text-emerald-600" />
-          <span class="sr-only">
-            File: {Enum.map_join(song.files, ", ", &Path.basename(&1.name))}
-          </span>
-        </span>
-      </li>
-    </ol>
+
+    <.table rows={album.songs} id={"album-#{album.id}-songs"}>
+      <:col :let={song} label="Number" class="w-24 font-thin">{song.track_index}</:col>
+      <:col :let={song} label="Title" class="min-w-64">{song.title}</:col>
+      <:col :let={song} label="Length" class="w-32">
+        {song.length_seconds && song_length(song.length_seconds)}
+      </:col>
+      <:col :let={song} label="Filename" class="min-w-64">
+        <span :for={file <- song.files} class="block">{file.name}</span>
+      </:col>
+    </.table>
   </details>
 </section>
 
