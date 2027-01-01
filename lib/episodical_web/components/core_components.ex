@@ -780,8 +780,8 @@ defmodule EpisodicalWeb.CoreComponents do
       class="relative inline-block min-w-20 align-middle overflow-hidden rounded border border-gray-700 px-2 text-center tabular-nums"
       title={"#{@percent}%"}
     >
-      <span class="absolute inset-y-0 left-0 bg-emerald-600/40" style={"width: #{@percent}%"}></span>
-      <span class="relative">{render_slot(@inner_block)}</span>
+      <span class="absolute inset-y-0 left-0 bg-emerald-700/25" style={"width: #{@percent}%"}></span>
+      <span class="relative font-semibold">{render_slot(@inner_block)}</span>
     </span>
     """
   end
