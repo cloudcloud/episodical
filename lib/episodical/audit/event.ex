@@ -3,15 +3,15 @@ defmodule Episodical.Audit.Event do
   import Ecto.Changeset
 
   @type t :: %__MODULE__{
-    id: binary(),
-    debug: String.t(),
-    action_taken: String.t(),
-    entity_id: binary(),
-    entity_type: String.t(),
-    was_manual: bool(),
-    inserted_at: DateTime.t(),
-    updated_at: DateTime.t()
-  }
+          id: binary(),
+          debug: String.t(),
+          action_taken: String.t(),
+          entity_id: binary(),
+          entity_type: String.t(),
+          was_manual: bool(),
+          inserted_at: DateTime.t(),
+          updated_at: DateTime.t()
+        }
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id

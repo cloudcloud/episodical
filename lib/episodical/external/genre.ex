@@ -3,14 +3,14 @@ defmodule Episodical.External.Genre do
   import Ecto.Changeset
 
   @type t :: %__MODULE__{
-    id: binary(),
-    genre: String.t(),
-    external_id: String.t(),
-    provider: Episodical.External.Provider.t(),
-    episodics: list(Episodical.Model.Episodic.t()),
-    inserted_at: DateTime.t(),
-    updated_at: DateTime.t()
-  }
+          id: binary(),
+          genre: String.t(),
+          external_id: String.t(),
+          provider: Episodical.External.Provider.t(),
+          episodics: list(Episodical.Model.Episodic.t()),
+          inserted_at: DateTime.t(),
+          updated_at: DateTime.t()
+        }
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -19,7 +19,9 @@ defmodule Episodical.External.Genre do
     field :external_id, :string
 
     belongs_to :provider, Episodical.External.Provider
-    many_to_many :episodics, Episodical.Model.Episodic, join_through: Episodical.External.EpisodicGenre
+
+    many_to_many :episodics, Episodical.Model.Episodic,
+      join_through: Episodical.External.EpisodicGenre
 
     timestamps(type: :utc_datetime_usec)
   end

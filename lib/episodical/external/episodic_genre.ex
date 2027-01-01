@@ -3,11 +3,11 @@ defmodule Episodical.External.EpisodicGenre do
   import Ecto.Changeset
 
   @type t :: %__MODULE__{
-    episodic: Episodical.Model.Episodic.t(),
-    genre: Episodical.External.Genre.t(),
-    inserted_at: DateTime.t(),
-    updated_at: DateTime.t()
-  }
+          episodic: Episodical.Model.Episodic.t(),
+          genre: Episodical.External.Genre.t(),
+          inserted_at: DateTime.t(),
+          updated_at: DateTime.t()
+        }
 
   @primary_key false
   schema "episodics_genres" do

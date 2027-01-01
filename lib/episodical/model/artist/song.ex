@@ -3,16 +3,16 @@ defmodule Episodical.Model.Artist.Song do
   import Ecto.Changeset
 
   @type t :: %__MODULE__{
-    id: binary(),
-    title: String.t(),
-    length_seconds: Integer.t() | nil,
-    track_index: Integer.t(),
-    external_id: String.t() | nil,
-    album: Episodical.Model.Artist.Album.t(),
-    files: [Episodical.Local.File.t()],
-    inserted_at: DateTime.t(),
-    updated_at: DateTime.t()
-  }
+          id: binary(),
+          title: String.t(),
+          length_seconds: Integer.t() | nil,
+          track_index: Integer.t(),
+          external_id: String.t() | nil,
+          album: Episodical.Model.Artist.Album.t(),
+          files: [Episodical.Local.File.t()],
+          inserted_at: DateTime.t(),
+          updated_at: DateTime.t()
+        }
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id

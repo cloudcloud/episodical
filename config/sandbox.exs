@@ -21,6 +21,7 @@ config :buildkite_test_collector,
   activate_debug: false
 
 config :episodical, http_adapter: RequestStub
+
 config :episodical, Episodical.Encryption,
   keys:
     System.get_env("ENCRYPTION_KEYS")

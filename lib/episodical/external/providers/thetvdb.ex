@@ -94,7 +94,8 @@ defmodule Episodical.External.Provider.TheTVDB do
   defp translate_overview(data, provider, id, language) do
     if translation_listed?(data["overviewTranslations"], language) do
       case api_call(provider, "#{@base_url}series/#{id}/translations/#{language}") do
-        {:ok, %{"data" => %{"overview" => overview}}} when is_binary(overview) and overview != "" ->
+        {:ok, %{"data" => %{"overview" => overview}}}
+        when is_binary(overview) and overview != "" ->
           Map.put(data, "overview", overview)
 
         _ ->
@@ -136,7 +137,8 @@ defmodule Episodical.External.Provider.TheTVDB do
 
     case api_call(provider, url) do
       {:ok, %{"data" => %{"episodes" => episodes}} = response} when is_list(episodes) ->
-        acc = Enum.reduce(episodes, acc, fn episode, acc -> Map.put(acc, episode["id"], episode) end)
+        acc =
+          Enum.reduce(episodes, acc, fn episode, acc -> Map.put(acc, episode["id"], episode) end)
 
         if get_in(response, ["links", "next"]) in [nil, ""] do
           {:ok, acc}

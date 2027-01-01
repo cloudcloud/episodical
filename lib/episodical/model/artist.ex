@@ -8,23 +8,23 @@ defmodule Episodical.Model.Artist do
   alias Episodical.Repo
 
   @type t :: %__MODULE__{
-    id: binary(),
-    name: String.t(),
-    formed_year: Integer.t(),
-    base_location: String.t(),
-    last_checked_at: DateTime.t(),
-    should_auto_check: bool(),
-    external_id: String.t(),
-    song_count: non_neg_integer() | nil,
-    file_count: non_neg_integer() | nil,
-    file_progress: integer() | nil,
-    provider: Episodical.External.Provider.t(),
-    path: Path.t() | nil,
-    albums: [Episodical.Model.Artist.Album.t()],
-    files: [Episodical.Local.File.t()],
-    inserted_at: DateTime.t(),
-    updated_at: DateTime.t()
-  }
+          id: binary(),
+          name: String.t(),
+          formed_year: Integer.t(),
+          base_location: String.t(),
+          last_checked_at: DateTime.t(),
+          should_auto_check: bool(),
+          external_id: String.t(),
+          song_count: non_neg_integer() | nil,
+          file_count: non_neg_integer() | nil,
+          file_progress: integer() | nil,
+          provider: Episodical.External.Provider.t(),
+          path: Path.t() | nil,
+          albums: [Episodical.Model.Artist.Album.t()],
+          files: [Episodical.Local.File.t()],
+          inserted_at: DateTime.t(),
+          updated_at: DateTime.t()
+        }
 
   @sortable_fields [
     :name,
