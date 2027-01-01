@@ -3,21 +3,21 @@ defmodule Episodical.Model.Episodic.Episode do
   import Ecto.Changeset
 
   @type t :: %__MODULE__{
-    id: binary(),
-    index: Integer.t(),
-    title: String.t(),
-    season: Integer.t(),
-    released_at: DateTime.t(),
-    is_watched: bool(),
-    watched_at: DateTime.t(),
-    overview: String.t(),
-    external_id: String.t(),
-    provider: Episodical.External.Provider.t(),
-    episodic: Episodic.t(),
-    files: [Episodical.Local.File.t()],
-    inserted_at: DateTime.t(),
-    updated_at: DateTime.t()
-  }
+          id: binary(),
+          index: Integer.t(),
+          title: String.t(),
+          season: Integer.t(),
+          released_at: DateTime.t(),
+          is_watched: bool(),
+          watched_at: DateTime.t(),
+          overview: String.t(),
+          external_id: String.t(),
+          provider: Episodical.External.Provider.t(),
+          episodic: Episodic.t(),
+          files: [Episodical.Local.File.t()],
+          inserted_at: DateTime.t(),
+          updated_at: DateTime.t()
+        }
 
   alias Episodical.Model.Episodic
 

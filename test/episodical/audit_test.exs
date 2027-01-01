@@ -8,7 +8,13 @@ defmodule Episodical.AuditTest do
 
     import Episodical.AuditFixtures
 
-    @invalid_attrs %{debug: nil, action_taken: nil, entity_id: nil, entity_type: nil, was_success: nil}
+    @invalid_attrs %{
+      debug: nil,
+      action_taken: nil,
+      entity_id: nil,
+      entity_type: nil,
+      was_success: nil
+    }
 
     test "list_logs/0 returns all logs" do
       log = log_fixture()
@@ -32,7 +38,13 @@ defmodule Episodical.AuditTest do
     end
 
     test "create_log/1 with valid data creates a log" do
-      valid_attrs = %{debug: "some debug", action_taken: "some action_taken", entity_id: "some entity_id", entity_type: "some entity_type", was_success: true}
+      valid_attrs = %{
+        debug: "some debug",
+        action_taken: "some action_taken",
+        entity_id: "some entity_id",
+        entity_type: "some entity_type",
+        was_success: true
+      }
 
       assert {:ok, %Log{} = log} = Audit.create_log(valid_attrs)
       assert log.debug == "some debug"
@@ -48,7 +60,14 @@ defmodule Episodical.AuditTest do
 
     test "update_log/2 with valid data updates the log" do
       log = log_fixture()
-      update_attrs = %{debug: "some updated debug", action_taken: "some updated action_taken", entity_id: "some updated entity_id", entity_type: "some updated entity_type", was_success: false}
+
+      update_attrs = %{
+        debug: "some updated debug",
+        action_taken: "some updated action_taken",
+        entity_id: "some updated entity_id",
+        entity_type: "some updated entity_type",
+        was_success: false
+      }
 
       assert {:ok, %Log{} = log} = Audit.update_log(log, update_attrs)
       assert log.debug == "some updated debug"
@@ -81,7 +100,13 @@ defmodule Episodical.AuditTest do
 
     import Episodical.AuditFixtures
 
-    @invalid_attrs %{debug: nil, action_taken: nil, entity_id: nil, entity_type: nil, was_manual: nil}
+    @invalid_attrs %{
+      debug: nil,
+      action_taken: nil,
+      entity_id: nil,
+      entity_type: nil,
+      was_manual: nil
+    }
 
     test "list_events/0 returns all events" do
       event = event_fixture()
@@ -94,7 +119,13 @@ defmodule Episodical.AuditTest do
     end
 
     test "create_event/1 with valid data creates a event" do
-      valid_attrs = %{debug: "some debug", action_taken: "some action_taken", entity_id: "some entity_id", entity_type: "some entity_type", was_manual: true}
+      valid_attrs = %{
+        debug: "some debug",
+        action_taken: "some action_taken",
+        entity_id: "some entity_id",
+        entity_type: "some entity_type",
+        was_manual: true
+      }
 
       assert {:ok, %Event{} = event} = Audit.create_event(valid_attrs)
       assert event.debug == "some debug"
@@ -110,7 +141,14 @@ defmodule Episodical.AuditTest do
 
     test "update_event/2 with valid data updates the event" do
       event = event_fixture()
-      update_attrs = %{debug: "some updated debug", action_taken: "some updated action_taken", entity_id: "some updated entity_id", entity_type: "some updated entity_type", was_manual: false}
+
+      update_attrs = %{
+        debug: "some updated debug",
+        action_taken: "some updated action_taken",
+        entity_id: "some updated entity_id",
+        entity_type: "some updated entity_type",
+        was_manual: false
+      }
 
       assert {:ok, %Event{} = event} = Audit.update_event(event, update_attrs)
       assert event.debug == "some updated debug"

@@ -2,7 +2,11 @@
   Listing Episodics
   <:subtitle>
     Click a column to sort by it. Shift-click to add a column to the sort.
-    <.link :if={@sorting.order != [{"title", :asc}]} href={~p"/episodics?reset_sort=1"} class="ml-2 text-indigo-200 hover:text-indigo-500">
+    <.link
+      :if={@sorting.order != [{"title", :asc}]}
+      href={~p"/episodics?reset_sort=1"}
+      class="ml-2 text-indigo-200 hover:text-indigo-500"
+    >
       Clear sort
     </.link>
   </:subtitle>

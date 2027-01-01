@@ -138,7 +138,9 @@ defmodule Episodical.LocalTest do
       episodic = episodic_fixture()
 
       assert {:error, _} = Path.use_path_layout(%Episodical.Model.Config{value: "(["}, episodic)
-      assert {:error, :empty_layout} = Path.use_path_layout(%Episodical.Model.Config{value: "/"}, episodic)
+
+      assert {:error, :empty_layout} =
+               Path.use_path_layout(%Episodical.Model.Config{value: "/"}, episodic)
     end
 
     test "find_matching_files/3 will find some files that match a given pattern" do
@@ -357,7 +359,9 @@ defmodule Episodical.LocalTest do
       path = path_fixture(%{name: tmp_dir})
 
       assert Local.check_path(path) == {:ok, 2}
-      assert DateTime.compare(Local.get_path!(path.id).last_checked_at, path.last_checked_at) == :gt
+
+      assert DateTime.compare(Local.get_path!(path.id).last_checked_at, path.last_checked_at) ==
+               :gt
 
       assert %{candidates: [ozark, wire], ignored: []} = Local.list_path_folders(path)
       assert {ozark.name, ozark.title, wire.name} == {"Ozark", "Ozark", "The Wire"}
@@ -377,7 +381,9 @@ defmodule Episodical.LocalTest do
       {:ok, _} = Local.set_path_folder_ignored(ignored, false)
       assert Local.check_path(path) == {:ok, 2}
       assert %{candidates: [^fargo, again], ignored: []} = Local.list_path_folders(path)
-      assert {again.id, again.first_seen_at, again.is_ignored} == {wire.id, wire.first_seen_at, false}
+
+      assert {again.id, again.first_seen_at, again.is_ignored} ==
+               {wire.id, wire.first_seen_at, false}
 
       # An Episodic for a folder hides it before the next check
       episodic = episodic_fixture(%{title: "Fargo"})

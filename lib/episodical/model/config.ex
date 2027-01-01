@@ -3,13 +3,13 @@ defmodule Episodical.Model.Config do
   import Ecto.Changeset
 
   @type t :: %__MODULE__{
-    id: binary(),
-    name: String.t(),
-    value: String.t(),
-    is_active: bool(),
-    inserted_at: DateTime.t(),
-    updated_at: DateTime.t()
-  }
+          id: binary(),
+          name: String.t(),
+          value: String.t(),
+          is_active: bool(),
+          inserted_at: DateTime.t(),
+          updated_at: DateTime.t()
+        }
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id

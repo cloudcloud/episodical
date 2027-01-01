@@ -34,10 +34,16 @@ defmodule Episodical.External do
   Upsert a Genre, based on the external_id for it.
   """
   @spec get_or_insert_genre(map) :: Genre.t()
-  def get_or_insert_genre(%{"name" => name, "external_id" => external_id, "provider_id" => provider_id}) do
+  def get_or_insert_genre(%{
+        "name" => name,
+        "external_id" => external_id,
+        "provider_id" => provider_id
+      }) do
     Repo.insert!(
       %Genre{genre: name, external_id: Integer.to_string(external_id), provider_id: provider_id},
-      on_conflict: [set: [genre: name, external_id: Integer.to_string(external_id), provider_id: provider_id]],
+      on_conflict: [
+        set: [genre: name, external_id: Integer.to_string(external_id), provider_id: provider_id]
+      ],
       conflict_target: :external_id
     )
   end
@@ -248,8 +254,7 @@ defmodule Episodical.External do
 
     cond do
       not match?({:ok, _}, Ecto.UUID.cast(id)) ->
-        {:error,
-         "A MusicBrainz artist ID looks like a74b1b7f-71a5-4011-9441-d0b5e4122711."}
+        {:error, "A MusicBrainz artist ID looks like a74b1b7f-71a5-4011-9441-d0b5e4122711."}
 
       true ->
         case MusicBrainz.get_artist_name(provider, id) do

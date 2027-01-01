@@ -4,15 +4,15 @@ defmodule Episodical.Audit.Log do
   import Ecto.Changeset
 
   @type t :: %__MODULE__{
-    id: binary(),
-    debug: String.t(),
-    action_taken: String.t(),
-    entity_id: binary(),
-    entity_type: String.t(),
-    was_success: bool(),
-    inserted_at: DateTime.t(),
-    updated_at: DateTime.t()
-  }
+          id: binary(),
+          debug: String.t(),
+          action_taken: String.t(),
+          entity_id: binary(),
+          entity_type: String.t(),
+          was_success: bool(),
+          inserted_at: DateTime.t(),
+          updated_at: DateTime.t()
+        }
 
   @page_sizes [25, 50, 100, 200]
   @default_page_size 50

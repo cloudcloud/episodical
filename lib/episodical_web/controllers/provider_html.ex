@@ -8,7 +8,7 @@ defmodule EpisodicalWeb.ProviderHTML do
 
   def printable_token(val), do: "#{munge_token_value(val)}..."
 
-  defp munge_token_value(val), do: val |> String.split("") |> Enum.take(70) |> Enum.join
+  defp munge_token_value(val), do: val |> String.split("") |> Enum.take(70) |> Enum.join()
 
   embed_templates "provider_html/*"
 end

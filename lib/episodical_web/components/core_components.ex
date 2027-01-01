@@ -620,7 +620,9 @@ defmodule EpisodicalWeb.CoreComponents do
       class="font-semibold select-none hover:text-yellow-200"
       title="Click to sort by this column. Shift-click to add it to the current sort."
     >
-      {@label}<span :if={@position} class="ml-1">{if elem(@position, 1) == :asc, do: "↑", else: "↓"}<sup :if={@multiple}>{elem(@position, 0) + 1}</sup></span>
+      {@label}<span :if={@position} class="ml-1">{if elem(@position, 1) == :asc, do: "↑", else: "↓"}<sup :if={
+        @multiple
+      }>{elem(@position, 0) + 1}</sup></span>
     </a>
     """
   end

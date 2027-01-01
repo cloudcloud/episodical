@@ -79,8 +79,22 @@ defmodule Episodical.Workers.EpisodicalUpdateTest do
           overviewTranslations: ["eng", "jpn"],
           genres: [],
           episodes: [
-            %{id: 1, name: "Pilot", overview: "First", seasonNumber: 1, number: 1, aired: "2020-01-01"},
-            %{id: 2, name: "Second", overview: "Next", seasonNumber: 1, number: 2, aired: "2020-01-08"}
+            %{
+              id: 1,
+              name: "Pilot",
+              overview: "First",
+              seasonNumber: 1,
+              number: 1,
+              aired: "2020-01-01"
+            },
+            %{
+              id: 2,
+              name: "Second",
+              overview: "Next",
+              seasonNumber: 1,
+              number: 2,
+              aired: "2020-01-08"
+            }
           ]
         }
       })

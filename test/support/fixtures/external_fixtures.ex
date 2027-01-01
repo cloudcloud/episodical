@@ -27,21 +27,22 @@ defmodule Episodical.ExternalFixtures do
 
     {:ok, token} =
       attrs
-        |> Enum.into(%{
-          expires_at: ~U[2025-02-07 22:58:00.000000Z],
-          is_valid: true,
-          value: "some value",
-          provider_id: provider.id
-        })
-        |> Episodical.External.create_token()
+      |> Enum.into(%{
+        expires_at: ~U[2025-02-07 22:58:00.000000Z],
+        is_valid: true,
+        value: "some value",
+        provider_id: provider.id
+      })
+      |> Episodical.External.create_token()
 
-      token
+    token
   end
 
   defp get_or_create_provider(attrs) do
     case Map.pop(attrs, "provider_id", "") do
       {"", _} ->
         provider_fixture()
+
       {provider_id, _} ->
         Episodical.External.get_provider!(provider_id)
     end

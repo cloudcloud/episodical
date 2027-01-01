@@ -22,7 +22,9 @@
   <:col :let={episode} label="Season">{episode.season}</:col>
   <:col :let={episode} label="Episode">{episode.index}</:col>
   <:col :let={episode} label="Title">{episode.title}</:col>
-  <:col :let={episode} label="Air Date" class="date" sort_field="air_date">{just_date(episode.released_at)}</:col>
+  <:col :let={episode} label="Air Date" class="date" sort_field="air_date">
+    {just_date(episode.released_at)}
+  </:col>
 </.table>
 
 <p :if={@upcoming == []} class="mt-4 text-sm text-zinc-400">
